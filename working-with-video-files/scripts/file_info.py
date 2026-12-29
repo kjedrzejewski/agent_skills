@@ -13,8 +13,9 @@ says what the feature means in practice. Exit code 1 = a file could not be read.
 
 How it works: most of the data comes from the headers of the file. Headers are often silent or wrong about the
 spacing of frames and about interlacing, so both are checked on the content: in three places of the file, or
-with --thorough in the whole file. --thorough also looks for holes in the sound and measures the loudness of
-every track, which takes from a few seconds to a minute for an hour of film.
+with --thorough in the whole file. --thorough also looks for holes in the sound, for tracks that lie in the
+file too far behind their picture, and measures the loudness of every track, which takes from a few seconds to
+a minute for an hour of film.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from common.system import rerun_with
 
 rerun_with("numpy", how_to_install="Install it with: python3 -m pip install numpy")
 
+from common.interleaving import misplaced                                       # noqa: E402
 from common.media import (clock, duration, picture_shape, probe, streams, turn_of,         # noqa: E402
                           video_info)
 from common.system import fail, setup_console                                   # noqa: E402
@@ -142,6 +144,7 @@ def describe(path: str, thorough: bool) -> dict:
                          | {"kind": "bitmap" if stream.get("codec_name") in BITMAP_SUBTITLES else "text"}
                          for i, stream in enumerate(streams(path, "subtitle"))]
     data["other"] = [name for name in map(other_content, info["streams"]) if name]
+    data["misplaced"] = misplaced(Path(path)) if whole else []
     data["warnings"] = [{"code": code, "text": text} for code, text in warnings(data)]
     return data
 

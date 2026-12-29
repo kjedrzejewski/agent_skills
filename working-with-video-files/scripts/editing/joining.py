@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from common.interleaving import contents_of, waiting
 from common.media import probe, run, streams
 from common.results import put_in_place, run_ffmpeg, unfinished_name
 from common.system import Progress, write_file
@@ -125,6 +126,9 @@ def join(film: Film, parts: list[Part], sounds: list[Path], subtitles: list[tupl
     for number, (name, font) in enumerate(_fonts(film, work).items() if styled else ()):
         arguments += ["-attach", font, f"-metadata:s:t:{number}", f"filename={name}",
                       f"-metadata:s:t:{number}", f"mimetype={FONT_TYPES[font.suffix]}"]
+    size = sum(file.stat().st_size for file in [*(part.file for part in parts), *sounds])
+    longest = max((contents_of(file).longest for _, file in subtitles), default=0.0)
+    arguments += waiting(longest, size, film.seconds)
     unfinished = unfinished_name(result)
     try:
         run_ffmpeg([*inputs, *arguments, "-c", "copy", "-bsf:v", _new_time_stamps(film, parts),

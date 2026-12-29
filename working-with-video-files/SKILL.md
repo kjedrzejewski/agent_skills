@@ -99,8 +99,8 @@ python3 scripts/compare_releases.py my_version.mkv their_version.mkv      # offs
 
 - Run the check the tool offers (`edit_video.py … verify`; `package_video.py` checks by itself) and read its result.
 - Look at pictures from both sides of every join, and listen across it.
-- Open the file in a player: does the right audio and subtitle track come on by default, does seeking work?
-- If you cannot listen or use a player, take what can be measured: the sound offset from `verify`, default tracks from `file_info.py`, pictures from `contact_sheet.py` and `preview_subtitles.py`. Say that nobody has watched the result yet.
+- Open the file in a player: does the right audio and subtitle track come on by default, does seeking work? Do sound and subtitles really play? A track can be complete and still come too late for a player (`references/subtitles-in-files.md`).
+- If you cannot listen or use a player, take what can be measured: the sound offset from `verify`, default tracks and tracks that a player would miss from `file_info.py --thorough`, pictures from `contact_sheet.py` and `preview_subtitles.py`. Say that nobody has watched the result yet.
 - A track without a language stays without one: do not guess it. Mention it, or set it when the user knows.
 - Tell the user what was re-encoded, if anything, and what could not be done without it.
 

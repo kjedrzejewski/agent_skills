@@ -98,7 +98,8 @@ The steps are `plan`, `picture`, `sound`, `subtitles`, `join` and `verify`, and 
 2. every copied part: same packets as in the source,
 3. every join: the frames around it decoded and compared one by one, by the processor and by graphics hardware,
 4. sound against picture at sample points through the whole film,
-5. subtitles, chapters and the tracks that are on by default.
+5. sound and subtitles in the file next to their picture, where a player finds them in time,
+6. subtitles, chapters and the tracks that are on by default.
 
 The last line says "Check: everything is right" or how many problems there are. The exit code is 0 only when all is right. `edit_video.py film.json verify -o film.mkv` repeats the check.
 
@@ -116,7 +117,7 @@ Then use your eyes and ears: pictures from both sides of each join, sound across
 - Every sound track is encoded and checked separately, so films with many tracks take longer.
 - The disk needs twice the size of the result: the parts in the work folder and the finished film. `--work` puts the parts on another disk.
 
-`package_video.py` only copies. It takes seconds, needs hardly any memory, and room for one more film.
+`package_video.py` only copies. It takes seconds and room for one more film. In memory it holds as much of the film as its longest subtitle lasts, usually less than 100 MB.
 
 ## One film from a series
 

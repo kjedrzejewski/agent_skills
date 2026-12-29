@@ -143,6 +143,10 @@ def shift_warnings(track: dict, picture: dict) -> Warnings:
 # ---------------------------------------------------------------- tracks
 
 def track_warnings(data: dict) -> Warnings:
+    for problem in data["misplaced"]:
+        yield "misplaced-track", (
+            f"The {problem}. Packing the file again (package_video.py) puts subtitles in their places. Sound "
+            f"has to be taken out first (audio_tools.py extract) and added as a new track.")
     for track in data["sound"]:
         name, average = track["track"], track.get("loudness", 0.0)
         if track.get("peak", -99.0) > 0:

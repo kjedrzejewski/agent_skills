@@ -39,8 +39,16 @@ package_video.py movie.mkv -o movie.new.mkv \
 - **`track=0:a:1`** takes one track out of another film. **`encoding=cp1251`** is for old subtitle files that are not in UTF-8.
 - **Fonts** attached with `--font` travel with the MKV. Subtitles refer to a font by its internal name, not by the name of its file. Attach only fonts whose licence allows it.
 - The original tracks stay, unless `--no-subtitles` or `--drop 0:a:1` says otherwise. `--no-subtitles` also leaves out the attached fonts: a player would use them for your subtitles, if the family has the same name. Whatever cannot be taken over is listed as "left out".
-- After writing, the tool checks that every sound track lies in the file next to its picture. A track written behind the picture has the right content and length, and still a player stays silent.
-- The tool writes a new file, checks it (tracks, length, number of picture packets) and only then puts it in place.
+- The tool writes a new file, checks it (tracks, length, number of picture packets, places of sound and subtitles) and only then puts it in place.
+
+## A track is in the file, and the player does not play it
+
+A player reads a film from the beginning and looks about a second ahead. Sound and subtitles therefore have to lie in the file next to their picture. What lies further behind comes too late: the film is silent, or a subtitle never appears. Tools that read the whole file, `ffmpeg` and `ffprobe` among them, find nothing wrong.
+
+ffmpeg writes such files unasked when a subtitle stays on the screen for more than 10 seconds and others begin under it, or when one sound track of the film ends early. The tools here make it wait long enough and check the places afterwards.
+
+- **A finished film**: `file_info.py movie.mkv --thorough` names the tracks that lie too far behind. `package_video.py movie.mkv -o movie.new.mkv` puts subtitles in their places without re-encoding.
+- **ffmpeg called by hand**: add `-max_interleave_delta` with the length of the longest subtitle plus 10 seconds, in microseconds (`-max_interleave_delta 60000000` for 50 seconds). Do not use 0: then a large part of the film may stay in memory.
 
 ## Things that surprise in MP4
 
@@ -68,6 +76,7 @@ The pictures come from a real player, VLC, which runs without a window, so posit
 | text in the wrong place | the script was made for another picture size (`PlayResX`, `PlayResY`) |
 | two texts on top of each other | two tracks are on, or two cues have the same place |
 | trails behind a moving text | some players do not redraw it properly; use a fade instead of movement |
+| a text in the file that never appears | it lies in the file behind its picture, see above |
 
 ## Chapters
 

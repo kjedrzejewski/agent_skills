@@ -25,6 +25,8 @@ from common.trial import Trial, expect
 
 CUT_START, CUT_END = 4.2, 7.56          # the part that gets removed; not at a keyframe
 BLACK_LEAD = 2.4                        # seconds of black before the "other release"
+SIGN = Subtitle(5, 45, "A sign that stays for a long time.")
+UNDER_THE_SIGN = [Subtitle(8, 10, "A line under the sign."), Subtitle(12, 14, "And another one.")]
 
 
 # ---------------------------------------------------------------- test files
@@ -45,9 +47,33 @@ def make_files(folder: Path) -> None:
                                         Subtitle(8 + BLACK_LEAD, 10.5 + BLACK_LEAD, "The boat is leaving.")])
 
 
+def make_minute(folder: Path) -> None:
+    """A film of one minute, with lines that begin while a sign is still on the screen."""
+    make_counter(folder / "minute.mp4", 3, seconds=60)
+    write_srt(folder / "signs.en.srt", [SIGN, *UNDER_THE_SIGN])
+    (folder / "some.ttf").write_bytes(b"no real font, but it travels like one")
+
+
 def frame_numbers(path: Path) -> list[tuple[int, int]]:
     """(clip, frame) of every picture in the file."""
     return [read_counter(picture) for _, picture in frames(path)]
+
+
+def place_in_file(path: Path, stream: str, time: float) -> int:
+    """Where the first packet of a stream lies that belongs to this time or to a later one."""
+    listing = run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries", "packet=pts_time,pos",
+                   "-of", "csv=p=0", path]).stdout.decode().split()
+    packets = [line.split(",")[:2] for line in listing if "N/A" not in line]
+    return min(int(place) for shown, place in packets if float(shown) >= time)
+
+
+def white_pixels(sheet: Path, number: int, count: int) -> int:
+    """How much white there is near the lower edge of one of `count` pictures that stand in a column."""
+    import numpy as np
+    from PIL import Image
+    column = np.asarray(Image.open(sheet).convert("L"))
+    height = len(column) // count
+    return int((column[int((number + 0.7) * height):(number + 1) * height] > 230).sum())
 
 
 # ---------------------------------------------------------------- steps
@@ -79,6 +105,26 @@ def run_steps(trial: Trial) -> None:
         expect(len(frame_numbers(folder / name)) == len(clip1), "the picture changed")
         return "picture unchanged, subtitles on by default"
 
+    def keep_lines_in_time() -> str:
+        make_minute(folder)
+        trial.tool("package_video.py", "minute.mp4", "-o", "signs.mkv", "--audio", "clip2.mp4",
+                   "--subtitles", "signs.en.srt", "--font", "some.ttf")
+        trial.tool("package_video.py", "signs.mkv", "-o", "again.mkv")
+        trial.tool("package_video.py", "signs.mkv", "-o", "again.mp4")
+        trial.tool("edit_video.py", "cut", "signs.mkv", "--keep", "0-50", "-o", "shorter.mkv")
+        for name in ("signs.mkv", "again.mkv", "again.mp4", "shorter.mkv"):
+            for line in UNDER_THE_SIGN:
+                text, picture = (place_in_file(folder / name, stream, time)
+                                 for stream, time in (("s:0", line.start), ("v:0", line.start + 1.5)))
+                expect(text < picture, f"in {name} the line at {line.start} s lies too far behind its picture")
+        return "each one next to its picture"
+
+    def preview() -> str:
+        trial.tool("preview_subtitles.py", "minute.mp4", "signs.en.srt", 9, 20, "--columns", 1, "-o", "signs.png")
+        both, only_sign = (white_pixels(folder / "signs.png", number, 2) for number in (0, 1))
+        expect(both > 1.3 * only_sign > 0, f"texts are missing from the pictures ({both}, {only_sign})")
+        return "both texts are on the picture"
+
     def compare() -> str:
         output = trial.tool("compare_releases.py", "clip1.mp4", "other_release.mp4", "--json")
         offsets = [match["offset"] for match in json.loads(output)["matches"]]
@@ -97,11 +143,10 @@ def run_steps(trial: Trial) -> None:
     trial.step("joining two files", join)
     trial.step("adding subtitles to MKV", lambda: package("packed.mkv"))
     trial.step("adding subtitles to MP4", lambda: package("packed.mp4"))
+    trial.step("lines that begin under a long one", keep_lines_in_time)
     trial.step("offset between two releases", compare)
     trial.step("loudness", lambda: trial.tool("audio_tools.py", "loudness", "clip1.mp4") and None)
-    trial.step("preview of subtitles in a player",
-               lambda: picture_file("preview_subtitles.py", "clip1.mp4", "part1.en.srt", 2, 9),
-               missing=None if vlc() else "VLC is missing")
+    trial.step("preview of subtitles in a player", preview, missing=None if vlc() else "VLC is missing")
 
 
 def main() -> int:

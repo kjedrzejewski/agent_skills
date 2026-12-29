@@ -28,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from common.interleaving import contents_of, misplaced, waiting
 from common.languages import text_length
 from common.media import (clock, frames, hwaccel_args, parse_region, parse_time, picture_shape, streams, tool,
                           video_info)
@@ -48,6 +49,7 @@ WARM_UPS = (50, 500)            # pictures at the beginning, while the player ge
 TRAILING = 10                   # pictures at the end, because a player may lose the last ones
 QUEUE = 15                      # invisible lines before each wanted moment; see add_queue
 TICK = 0.01                     # seconds, the smallest step of time in an ASS file
+BYTES_PER_PIXEL = 1.5           # in the clip, at most
 CLIP, DRAWN = "clip.mkv", "drawn.ts"
 
 BACKGROUND, LABEL_COLOUR = (32, 32, 32), (255, 220, 60)
@@ -211,11 +213,16 @@ def make_clip(video: str, pictures: list["object"], timed: list[tuple[float, str
         script += [f"file {name}", f"option framerate {round(1 / TICK)}", f"duration {following - time:.6f}"]
     write_file(folder / "pictures.txt", "\n".join(script) + "\n")
     attached = [argument for font in fonts for argument in ("-attach", str(Path(font).resolve()))]
+    size = len(timed) * width * height * BYTES_PER_PIXEL
+    wait = map(str, waiting(contents_of(folder / subtitles).longest, size, timed[-1][0]))
     in_folder(folder, [tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0",
                        "-i", "pictures.txt", "-i", subtitles, "-i", str(Path(video).resolve()), *attached,
                        "-map", "0:v", "-map", "1:s", "-map", "2:t?", "-c", "copy", "-c:v", "ffv1",
                        "-pix_fmt", "yuv420p", "-fps_mode", "passthrough", "-disposition:s:0", "default",
-                       "-metadata:s:t", "mimetype=application/x-truetype-font", CLIP])
+                       "-metadata:s:t", "mimetype=application/x-truetype-font", *wait, CLIP])
+    problems = misplaced(folder / CLIP)
+    if problems:                    # the player would leave texts out that it shows in the film
+        fail("The clip for the preview came out wrong:\n  " + "\n  ".join(problems))
 
 
 # ---------------------------------------------------------------- the player

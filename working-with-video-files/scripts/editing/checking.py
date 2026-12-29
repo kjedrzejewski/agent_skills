@@ -5,6 +5,7 @@
   frames      every frame is in its place, and the data of copied ones are the same as in the source
   joins       pictures around every join, decoded by the processor and by graphics hardware (check_pictures)
   sound       its position against the picture, by comparing it with the sources
+  places      whether a player finds sound and subtitles in time (common/interleaving.py)
   the rest    subtitles, chapters, languages and switches of tracks
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from common.interleaving import contents_of, misplaced
 from common.media import clock, probe, streams
 from common.subtitles import plain_text, read_subtitles
 from common.tracks import as_file
@@ -147,6 +149,13 @@ def _check_texts(result: Path, subtitles: list[tuple[Track, Path]], work: Path) 
     return problems
 
 
+def _check_places(result: Path) -> list[str]:
+    """Sound and subtitles have to lie in the file next to their picture."""
+    late = max(contents_of(result).behind.values(), default=0.0)
+    print(f"places in the file: other tracks at most {late:.2f} s behind the picture")
+    return misplaced(result)
+
+
 def _check_structure(film: Film, result: Path, subtitles: list[tuple[Track, Path]]) -> list[str]:
     """Chapters, and which tracks are switched on."""
     problems, wanted = [], chapters(film)
@@ -172,6 +181,7 @@ def check(film: Film, parts: list[Part], encoded_all: bool, result: Path, subtit
     problems += check_joins(film, parts, encoded_all, finished)
     for number, track in enumerate(film.audio, 1):
         problems += _check_track(film, result, number, track)
+    problems += _check_places(result)
     problems += _check_texts(result, subtitles, work)
     problems += _check_structure(film, result, subtitles)
     return problems

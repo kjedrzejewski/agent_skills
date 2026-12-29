@@ -9,6 +9,7 @@ The tools of all three skills use these modules. The folder has to lie next to t
 | `languages.py`, `languages.json` | what differs between languages: codes, reading speed, line breaks, fonts |
 | `speech.py` | speech to text with openai-whisper |
 | `tracks.py`, `packaging.py`, `mp4_switches.py` | tracks inside films: finding them, adding new ones without touching the picture |
+| `interleaving.py` | sound and subtitles in the file next to their picture, so that players find them in time |
 | `results.py` | long ffmpeg jobs with a progress line, putting a finished file in its place |
 | `system.py` | files, console, progress, memory, finding the right Python |
 | `requirements.py` | the report of what is installed and what is missing |

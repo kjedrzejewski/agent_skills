@@ -23,6 +23,7 @@ It prints a short description and a list "Watch out for":
 | HEVC marked `hev1` in MP4 | Apple players do not open it; `hvc1` works everywhere, no re-encoding needed |
 | keyframes far apart | cuts need longer re-encoded stretches, seeking is slow |
 | repeated or missing frame times | the file was glued together from parts; count frames by time, not by number |
+| track that lies in the file behind its picture (only with `--thorough`) | players do not find it in time: silence, or subtitles that never appear; `subtitles-in-files.md` says how to repair it |
 | peaks above 0 dB, quiet or silent track (only with `--thorough`) | some players distort such peaks; `audio_tools.py normalize` lowers them, or raises a quiet track |
 
 Without `--thorough` the times of frames and sound are checked at the beginning, in the middle and at the end of the file. That finds nearly everything in seconds, but not a single hole somewhere in between.
