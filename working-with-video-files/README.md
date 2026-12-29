@@ -12,6 +12,7 @@ Looks into video files, cuts and joins them, compares releases, and puts sound a
 | cut a part out, or make one film from many files | `edit_video.py` |
 | add, replace or remove tracks, fonts, chapters | `package_video.py` |
 | see subtitles exactly as a player shows them | `preview_subtitles.py` |
+| check that a player really plays sound and subtitles | `check_playback.py` |
 | measure and even out loudness, take out a track | `audio_tools.py` |
 | find the offset between two releases | `compare_releases.py` |
 
@@ -34,7 +35,7 @@ python3 scripts/self_test.py                a one-minute trial on generated clip
 | | |
 |---|---|
 | **Programs** | Python 3.10+, ffmpeg 5.1+ with the encoders libx264 and libx265, `numpy`, `pillow` |
-| **For previews of subtitles** | VLC |
+| **For previews of subtitles and for checking the playback** | VLC |
 | **Memory** | 4 GB, for 4K films 8 GB |
 | **Computing power** | 4 processor cores are enough, because the picture is copied and only short joins are encoded. Re-encoding a whole film (`--reencode`) is the exception: in 4K it can take many times the length of the film. A graphics card is not required; hardware decoding is used where it works |
 | **Disk** | for cutting and joining twice the size of the result, best on an internal disk |

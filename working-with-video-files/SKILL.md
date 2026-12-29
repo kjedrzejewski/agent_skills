@@ -20,7 +20,7 @@ Commands below are relative to this skill's folder. Every tool explains itself w
 
 ## What it needs
 
-Python 3.10+, ffmpeg 5.1+ with the encoders libx264 and libx265, `numpy`, `pillow`; for previews of subtitles VLC. `python3 scripts/check_setup.py` shows what is missing. No graphics card, no outside service, no internet connection. Cutting and joining need free disk space of twice the size of the result.
+Python 3.10+, ffmpeg 5.1+ with the encoders libx264 and libx265, `numpy`, `pillow`; for previews of subtitles and for checking the playback VLC. `python3 scripts/check_setup.py` shows what is missing. No graphics card, no outside service, no internet connection. Cutting and joining need free disk space of twice the size of the result.
 
 - **The folder `shared`** holds code that all skills of the collection use. It lies next to this skill, or inside it. If it is missing, take it from https://github.com/kjedrzejewski/agent_skills
 
@@ -46,6 +46,7 @@ A table for every dependency, and an example of how to ask: `../shared/when-some
 | measure or even out loudness, take out a track | `audio_tools.py` | `references/sound.md` |
 | add, replace or remove audio and subtitle tracks, fonts, chapters | `package_video.py` | `references/subtitles-in-files.md` |
 | see how subtitles really look | `preview_subtitles.py` | `references/subtitles-in-files.md` |
+| make sure that a player really plays sound and subtitles | `check_playback.py` | `references/subtitles-in-files.md` |
 | subtitles from another release do not fit, two versions differ | `compare_releases.py` | `references/comparing-releases.md` |
 | very large files, little memory, slow work | | `references/large-files.md` |
 
@@ -99,8 +100,9 @@ python3 scripts/compare_releases.py my_version.mkv their_version.mkv      # offs
 
 - Run the check the tool offers (`edit_video.py … verify`; `package_video.py` checks by itself) and read its result.
 - Look at pictures from both sides of every join, and listen across it.
-- Open the file in a player: does the right audio and subtitle track come on by default, does seeking work? Do sound and subtitles really play? A track can be complete and still come too late for a player (`references/subtitles-in-files.md`).
-- If you cannot listen or use a player, take what can be measured: the sound offset from `verify`, default tracks and tracks that a player would miss from `file_info.py --thorough`, pictures from `contact_sheet.py` and `preview_subtitles.py`. Say that nobody has watched the result yet.
+- Let a player play it: `check_playback.py` says whether sound and subtitles really come. A track can be complete and still come too late for a player (`references/subtitles-in-files.md`).
+- Open the file in a player: does the right audio and subtitle track come on by default, does seeking work?
+- If you cannot listen or watch, take what can be measured: the sound offset from `verify`, default tracks and tracks that a player would miss from `file_info.py --thorough`, pictures from `contact_sheet.py` and `preview_subtitles.py`. Say that nobody has watched the result yet.
 - A track without a language stays without one: do not guess it. Mention it, or set it when the user knows.
 - Tell the user what was re-encoded, if anything, and what could not be done without it.
 

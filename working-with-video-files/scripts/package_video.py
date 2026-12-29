@@ -7,6 +7,7 @@ Usage:
   package_video.py movie.mkv -o movie.mp4                       the same film for phones, browsers and TV sets
   package_video.py movie.mkv -o clean.mkv --no-subtitles --drop 0:a:1
   package_video.py lecture.mp4 -o lecture.mkv --chapters chapters.txt --title "Lecture 3" --font Tablet.ttf
+  package_video.py movie.mkv -o named.mkv --describe "0:a:0; lang=ja; title=Original"
 
 A track is described by fields separated with ";" (the name of a file alone is enough):
   file=…       sound or subtitles; also a whole film, then track=0:a:1 says which track of it
@@ -37,10 +38,10 @@ import sys
 from pathlib import Path
 
 from common.media import video_info
-from common.packaging import Extras, described_track, is_mp4, package
+from common.packaging import Extras, check_fonts, described_own_track, described_track, package
 from common.results import end_like_ctrl_c
 from common.system import fail, setup_console
-from common.tracks import FONT_TYPES, find_stream
+from common.tracks import find_stream
 
 
 # ---------------------------------------------------------------- the command line
@@ -55,6 +56,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--no-subtitles", action="store_true", help="leave out the subtitles the film has")
     parser.add_argument("--drop", action="append", default=[], metavar="0:a:1",
                         help="leave out one track of the film; may be repeated")
+    parser.add_argument("--describe", action="append", default=[], metavar="TRACK",
+                        help="another language or title for a track the film has: \"0:a:0; lang=ja; title=…\"")
     parser.add_argument("--chapters", type=Path, metavar="FILE", help="chapters instead of those of the film")
     parser.add_argument("--font", type=Path, action="append", default=[], metavar="FILE",
                         help="attach a font for styled subtitles (MKV only)")
@@ -66,11 +69,7 @@ def parse_arguments() -> argparse.Namespace:
 def check_options(options: argparse.Namespace, movie: Path, result: Path) -> None:
     """Refuse early what cannot work."""
     video_info(movie)                                   # stops the program when this is not a film
-    if options.font and is_mp4(result):
-        fail("MP4 cannot hold fonts, and its subtitles have no styles. Choose .mkv or leave out --font.", 2)
-    for font in options.font:
-        if font.suffix.lower() not in FONT_TYPES or not font.is_file():
-            fail(f"Not a font file: {font} (expected .ttf, .otf or .ttc)", 2)
+    check_fonts(options.font, result)
     for name in options.drop:
         if not re.fullmatch(r"0:[as]:\d+", name):
             fail(f"Cannot read --drop {name} (0:a:1 is the second sound track, 0:s:0 the first subtitles)", 2)
@@ -87,7 +86,8 @@ def main() -> int:
             sounds=[described_track(text, "audio") for text in options.audio],
             texts=[described_track(text, "subtitle") for text in options.subtitles],
             extras=Extras(options.chapters, options.font, options.title), dropped=tuple(options.drop),
-            keep_subtitles=not options.no_subtitles, overwrite=options.overwrite)
+            keep_subtitles=not options.no_subtitles,
+            described=[described_own_track(text, movie) for text in options.describe], overwrite=options.overwrite)
     return 0
 
 

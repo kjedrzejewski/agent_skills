@@ -2,6 +2,7 @@
 
   package(movie, result, sounds, texts, …)     writes the new film, checks it, and only then gives it its name
   described_track("file=voice.m4a; lang=de; default", "audio")     -> Entry, a track to be added
+  described_own_track("0:a:0; lang=ja", movie) another language or title for a track the film already has
   own_tracks(movie, "audio")                   tracks the film already has
 
 MKV keeps all tracks as they are, styled subtitles together with their fonts. MP4 knows only plain subtitles,
@@ -93,6 +94,18 @@ def described_track(text: str, kind: str) -> Entry:
                  title=fields.get("title") or (language.native if language else ""),
                  default="default" in fields, marks=("forced",) if "forced" in fields else (),
                  encoding=fields.get("encoding", ""))
+
+
+def described_own_track(text: str, movie: Path) -> tuple[str, dict[str, str]]:
+    """"0:a:0; lang=ja; title=Original" -> ("0:a:0", {"lang": "ja", "title": "Original"})."""
+    name, *parts = [part.strip() for part in text.split(";")]
+    fields = {key.strip().lower(): value.strip() for key, _, value in (part.partition("=") for part in parts if part)}
+    if not re.fullmatch(r"0:[as]:\d+", name) or not fields or not set(fields) <= {"lang", "title"}:
+        fail(f"Cannot read \"{text}\" (example: \"0:a:0; lang=ja; title=Original\")", 2)
+    find_stream(movie, name, "audio" if name[2] == "a" else "subtitle")         # stops here if there is none
+    if "lang" in fields:
+        fields["lang"] = language_code(fields["lang"])
+    return name, fields
 
 
 def title_of(tags: dict) -> str:
@@ -224,14 +237,40 @@ def cover_file(movie: Path, folder: Path) -> list[tuple[Path, str]]:
     return []
 
 
+def attached_name(stream: dict) -> str:
+    return stream.get("tags", {}).get("filename", "")
+
+
+def is_font(stream: dict) -> bool:
+    """Whether something attached to a film is a font. The type is given in many ways, or not at all."""
+    kind = stream.get("tags", {}).get("mimetype", "").lower()
+    return "font" in kind or "opentype" in kind or Path(attached_name(stream)).suffix.lower() in FONT_TYPES
+
+
+def attachments(movie: Path, with_fonts: bool = True) -> list[dict]:
+    """What is attached to the film: fonts, and sometimes pictures or texts."""
+    return [stream for stream in streams(movie, "attachment") if with_fonts or not is_font(stream)]
+
+
+def check_fonts(fonts: list[Path], result: Path) -> None:
+    """Refuse early what cannot work."""
+    if fonts and is_mp4(result):
+        fail("MP4 cannot hold fonts, and its subtitles have no styles. Choose .mkv or leave out --font.", 2)
+    for font in fonts:
+        if font.suffix.lower() not in FONT_TYPES or not font.is_file():
+            fail(f"Not a font file: {font} (expected .ttf, .otf or .ttc)", 2)
+
+
 def mkv_arguments(movie: Path, fonts: list[Path], folder: Path, own_fonts: bool = True, source: int = 0) -> list:
-    """Fonts and the cover as attachments: those of the film (unless `own_fonts` is off) and new ones.
-    `source` is the number of the input from which the fonts of the film are taken."""
-    attached = streams(movie, "attachment") if own_fonts else []
-    own = [stream.get("tags", {}).get("filename", "") for stream in attached]
+    """What is attached to the film (without its fonts if `own_fonts` is off), new fonts and the cover.
+    `source` is the number of the input from which the attachments of the film are taken."""
+    kept = attachments(movie, own_fonts)
+    own = [attached_name(stream) for stream in kept]
     added = [(font, FONT_TYPES[font.suffix.lower()]) for font in fonts if font.name not in own]
     added += cover_file(movie, folder)
-    arguments = ["-default_mode", "passthrough", *(["-map", f"{source}:t?"] if own_fonts else []), "-c:t", "copy"]
+    arguments = ["-default_mode", "passthrough", "-c:t", "copy"]
+    for stream in kept:
+        arguments += ["-map", f"{source}:{stream['index']}"]
     for number, (file, kind) in enumerate(added, len(own)):
         arguments += ["-attach", file, f"-metadata:s:t:{number}", f"mimetype={kind}",
                       f"-metadata:s:t:{number}", f"filename={file.name}"]
@@ -291,9 +330,8 @@ def write_film(movie: Path, sounds: list[Entry], texts: list[Entry], extras: Ext
         for cover, _ in cover_file(movie, folder):
             arguments += ["-map", f"{input_number(cover, 'cover')}:0", "-disposition:v:1", "attached_pic"]
     else:
-        with_fonts = extras.own_fonts and bool(streams(movie, "attachment"))
-        source = input_number(movie, "subtitles and fonts") if with_fonts else 0
-        arguments += mkv_arguments(movie, extras.fonts, folder, with_fonts, source)
+        source = input_number(movie, "subtitles and fonts") if attachments(movie, extras.own_fonts) else 0
+        arguments += mkv_arguments(movie, extras.fonts, folder, extras.own_fonts, source)
     chapters_from = 0
     if extras.chapters:
         chapters = write_file(folder / "chapters.txt", read_chapters(extras.chapters, video.duration))
@@ -360,28 +398,35 @@ def show(result: Path, sounds: list[Entry], texts: list[Entry]) -> None:
 
 def package(movie: Path, result: Path, sounds: list[Entry], texts: list[Entry], extras: Extras = Extras(),
             dropped: tuple[str, ...] = (), keep_subtitles: bool = True, titles: dict[str, str] | None = None,
-            overwrite: bool = False) -> None:
+            described: list[tuple[str, dict[str, str]]] | None = None, overwrite: bool = False) -> None:
     """Write `result`: the film with its own tracks and the added ones. The new file is written next to the
     target under a hidden name, read back and compared, and only then takes its place.
 
-    dropped   tracks of the film that are left out, for example ("0:a:1",)
-    titles    names for sound tracks of the film that have none, for example {"0:a:0": "Original"}"""
+    dropped    tracks of the film that are left out, for example ("0:a:1",)
+    titles     names for sound tracks of the film that have none, for example {"0:a:0": "Original"}
+    described  languages and titles for tracks of the film, see described_own_track"""
     if result.suffix.lower() not in (".mkv", ".mp4"):
         fail("The result must be an .mkv or .mp4 file", 2)
     result = result.expanduser().resolve()
     added = {entry.path for entry in sounds + texts}
     check_target(result, [movie, *added], overwrite, sum(file.stat().st_size for file in {movie, *added}))
     own_sounds = own_tracks(movie, "audio", dropped)
+    own_texts = own_tracks(movie, "subtitle", dropped) if keep_subtitles else []
     for entry in own_sounds:
         entry.title = entry.title or (titles or {}).get(entry.stream, "")
-    all_sounds = in_order(own_sounds, sounds)
-    all_texts = in_order(own_tracks(movie, "subtitle", dropped) if keep_subtitles else [], texts)
-    if not keep_subtitles and extras.own_fonts and streams(movie, "attachment"):
+    for name, fields in described or []:
+        for entry in own_sounds + own_texts:
+            if entry.stream == name:
+                entry.language, entry.title = fields.get("lang", entry.language), fields.get("title", entry.title)
+    all_sounds, all_texts = in_order(own_sounds, sounds), in_order(own_texts, texts)
+    if not keep_subtitles and extras.own_fonts and (fonts := list(filter(is_font, attachments(movie)))):
         # A player prefers an attached font to an installed one of the same family, so the fonts of the old
         # subtitles would change the look and the width of the new ones.
         extras = replace(extras, own_fonts=False)
         if not is_mp4(result):
-            print("left out: the fonts attached to the film, because they belong to its subtitles")
+            print(f"left out: fonts attached to the film for its subtitles ({', '.join(map(attached_name, fonts))})."
+                  f"\n  If the new subtitles need one of them, add it with --font, or keep all of them by leaving"
+                  f"\n  out the old subtitles one by one, with --drop 0:s:0, instead of --no-subtitles.")
     for stream in streams(movie, "video")[1:]:
         print(f"left out: picture 0:{stream['index']}, because only the first one is taken")
     unfinished = unfinished_name(result)

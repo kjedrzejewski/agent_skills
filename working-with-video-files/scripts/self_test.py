@@ -14,6 +14,7 @@ joining, the numbers show whether exactly the right frames are there.
 """
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from common.media import frames, run, streams
@@ -52,6 +53,18 @@ def make_minute(folder: Path) -> None:
     make_counter(folder / "minute.mp4", 3, seconds=60)
     write_srt(folder / "signs.en.srt", [SIGN, *UNDER_THE_SIGN])
     (folder / "some.ttf").write_bytes(b"no real font, but it travels like one")
+
+
+def put_sound_behind(source: Path, target: Path) -> None:
+    """The same film as MKV, but first the whole picture and then the whole sound."""
+    parts = []
+    for left_out in ("a", "v"):
+        part = target.with_name(f"without_{left_out}.mkv")
+        run(["ffmpeg", "-v", "error", "-y", "-i", source, "-map", "0:v", "-map", "0:a", "-c", "copy",
+             f"-bsf:{left_out}", "noise=drop=1", "-live", "1", part])
+        parts.append(part.read_bytes())
+    clusters = parts[1].index(bytes.fromhex("1F43B675"))        # there the packets begin
+    target.write_bytes(parts[0] + parts[1][clusters:])
 
 
 def frame_numbers(path: Path) -> list[tuple[int, int]]:
@@ -119,6 +132,36 @@ def run_steps(trial: Trial) -> None:
                 expect(text < picture, f"in {name} the line at {line.start} s lies too far behind its picture")
         return "each one next to its picture"
 
+    def keep_what_belongs() -> str:
+        """Names for the tracks a film has; without its subtitles it loses their fonts, but nothing else."""
+        (folder / "notes.txt").write_text("not a font", encoding="utf-8")
+        run(["ffmpeg", "-v", "error", "-y", "-i", folder / "signs.mkv", "-map", "0", "-c", "copy", "-attach",
+             folder / "notes.txt", "-metadata:s:t:1", "mimetype=text/plain", folder / "notes.mkv"])
+        output = trial.tool("package_video.py", "notes.mkv", "-o", "bare.mkv", "--no-subtitles",
+                            "--describe", "0:a:0; lang=ja; title=Original")
+        left = [stream["tags"]["filename"] for stream in streams(folder / "bare.mkv", "attachment")]
+        expect(left == ["notes.txt"] and "some.ttf" in output, f"attached are {left}; the tool said: {output}")
+        tags = streams(folder / "bare.mkv", "audio")[0]["tags"]
+        expect((tags["language"], tags["title"]) == ("jpn", "Original"), f"the sound track is called {tags}")
+        return "fonts leave with their subtitles, other files stay"
+
+    def playback() -> str:
+        """A good film, one in which ffmpeg, left to itself, wrote the lines far behind their picture, and one
+        with all its sound behind the picture."""
+        run(["ffmpeg", "-v", "error", "-y", "-i", folder / "minute.mp4", "-i", folder / "signs.en.srt", "-map", "0",
+             "-map", "1", "-c", "copy", "-disposition:s:0", "default", folder / "late.mkv"])
+        put_sound_behind(folder / "minute.mp4", folder / "silent.mkv")
+        wanted = {("signs.mkv", "--subtitles", 1): "2 of 2 subtitles appeared",
+                  ("late.mkv", "--subtitles", 1): "NOT SHOWN at 0:08.0", ("silent.mkv",): "NO SOUND from 0:05.0"}
+        with ThreadPoolExecutor() as pool:                              # small pictures: any computer keeps up
+            reports = list(pool.map(lambda film: trial.tool("check_playback.py", *film, "--at", 5, "--seconds", 9,
+                                                            allowed=(0, 1)), wanted))
+        if any("could not keep up" in report for report in reports):
+            return "not judged, because the computer is busy"
+        for report, text in zip(reports, wanted.values()):
+            expect(text in report, report)
+        return "tells a good film from late lines and from late sound"
+
     def preview() -> str:
         trial.tool("preview_subtitles.py", "minute.mp4", "signs.en.srt", 9, 20, "--columns", 1, "-o", "signs.png")
         both, only_sign = (white_pixels(folder / "signs.png", number, 2) for number in (0, 1))
@@ -144,9 +187,12 @@ def run_steps(trial: Trial) -> None:
     trial.step("adding subtitles to MKV", lambda: package("packed.mkv"))
     trial.step("adding subtitles to MP4", lambda: package("packed.mp4"))
     trial.step("lines that begin under a long one", keep_lines_in_time)
+    trial.step("names of tracks, attached files", keep_what_belongs)
     trial.step("offset between two releases", compare)
     trial.step("loudness", lambda: trial.tool("audio_tools.py", "loudness", "clip1.mp4") and None)
-    trial.step("preview of subtitles in a player", preview, missing=None if vlc() else "VLC is missing")
+    no_player = None if vlc() else "VLC is missing"
+    trial.step("preview of subtitles in a player", preview, missing=no_player)
+    trial.step("playing in a real player", playback, missing=no_player)
 
 
 def main() -> int:
