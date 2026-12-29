@@ -49,7 +49,7 @@ Two limits apply: characters per line (42 in most alphabets, 16 or fewer in Chin
 |---|---|
 | song | short and natural; no forced rhymes. Translate it once and use the same text wherever it returns |
 | title | the established title if there is one; otherwise in the style of the work |
-| card, document, message | complete, up to four lines; the heading in its own line |
+| card, document, message | complete, up to four lines; the heading in its own line, the rest without breaks: `assemble` makes the lines of a long card longer |
 | name caption | name in the first line, function in the second |
 | sign, screen | briefly; the thing, not every word on it |
 | text that is already in the target language | copy it exactly, or leave it out if it is clearly legible |

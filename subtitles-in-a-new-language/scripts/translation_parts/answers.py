@@ -87,7 +87,7 @@ def read_answers(folder: Path, plan: Plan) -> Answers:
     """Translations first, then the corrections of the reviewers, your own last: the later one wins. A row for
     a cue of another block, translated from the context by mistake, gives way to the answer of that block."""
     results = [read_answer(path, plan) for path in sorted(folder.glob("T*.result.txt"))]
-    files = sorted(folder.glob("*.fixes.txt"), key=lambda path: (path.name == OWN, path.name))
+    files = sorted(folder.glob("[!.]*.fixes.txt"), key=lambda path: (path.name == OWN, path.name))
     fixes = [read_answer(path, plan) for path in files]
     texts: dict[str, dict[int, str]] = {lang.code: {} for lang in plan.targets}
     for answer in results:

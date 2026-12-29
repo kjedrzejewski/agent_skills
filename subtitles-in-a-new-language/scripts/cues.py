@@ -329,7 +329,7 @@ def _renumber_tables(folder: Path, new_numbers: dict[int, int]) -> int:
         old = int(match[2])
         return f"{match[1]}{new_numbers[old]}{match[3]}" if old in new_numbers else f"// deleted: {match[0]}"
 
-    files = sorted(folder.glob("*.txt"))
+    files = sorted(folder.glob("[!.]*.txt"))
     texts = [re.sub(r"^(\s*#?)(\d+)(\s*\|)", renumber, read_text(file), flags=re.M) for file in files]
     for file, text in zip(files, texts):
         write_file(file, text)
@@ -345,7 +345,7 @@ def number(options: argparse.Namespace) -> int:
         print(f"The {len(cues)} cues are numbered by time already.")
         return 0
     beside = Path(options.cues).resolve().parent / "translation"
-    if not options.translation and any(beside.glob("*.txt")):
+    if not options.translation and any(beside.glob("[!.]*.txt")):
         fail(f"The translation in {beside} uses the present numbers.\n"
              f"Add --translation {beside} to give its tables the new numbers together with the cues.")
     if options.translation:

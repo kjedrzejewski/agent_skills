@@ -54,6 +54,7 @@ class Extras:
     chapters: Path | None = None        # instead of those of the film
     fonts: list[Path] = field(default_factory=list)
     title: str | None = None
+    own_fonts: bool = True              # those attached to the film stay
 
 
 def is_mp4(file: Path) -> bool:
@@ -216,9 +217,10 @@ def covers(movie: Path) -> list[dict]:
             if stream.get("disposition", {}).get("attached_pic") and stream["codec_name"] in COVER_TYPES][:1]
 
 
-def mkv_arguments(movie: Path, fonts: list[Path], folder: Path) -> list:
-    """Fonts and the cover as attachments: those of the film and new ones."""
-    own = [stream.get("tags", {}).get("filename", "") for stream in streams(movie, "attachment")]
+def mkv_arguments(movie: Path, fonts: list[Path], folder: Path, own_fonts: bool = True) -> list:
+    """Fonts and the cover as attachments: those of the film (unless `own_fonts` is off) and new ones."""
+    attached = streams(movie, "attachment") if own_fonts else []
+    own = [stream.get("tags", {}).get("filename", "") for stream in attached]
     added = [(font, FONT_TYPES[font.suffix.lower()]) for font in fonts if font.name not in own]
     for stream in covers(movie):
         kind = COVER_TYPES[stream["codec_name"]]
@@ -226,7 +228,7 @@ def mkv_arguments(movie: Path, fonts: list[Path], folder: Path) -> list:
         run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", movie, "-map", f"0:{stream['index']}",
              "-c", "copy", "-frames:v", "1", "-f", "image2", "-update", "1", cover])
         added.append((cover, kind))
-    arguments = ["-default_mode", "passthrough", "-map", "0:t?", "-c:t", "copy"]
+    arguments = ["-default_mode", "passthrough", *(["-map", "0:t?"] if own_fonts else []), "-c:t", "copy"]
     for number, (file, kind) in enumerate(added, len(own)):
         arguments += ["-attach", file, f"-metadata:s:t:{number}", f"mimetype={kind}",
                       f"-metadata:s:t:{number}", f"filename={file.name}"]
@@ -273,7 +275,8 @@ def write_film(movie: Path, sounds: list[Entry], texts: list[Entry], extras: Ext
     if texts:
         arguments += ["-c:s", "mov_text" if is_mp4(target) else "copy"]
     arguments += names_and_switches(sounds, target) + names_and_switches(texts, target)
-    arguments += mp4_arguments(movie) if is_mp4(target) else mkv_arguments(movie, extras.fonts, folder)
+    arguments += mp4_arguments(movie) if is_mp4(target) else mkv_arguments(
+        movie, extras.fonts, folder, extras.own_fonts)
     chapters_from = 0
     if extras.chapters:
         chapters_from = len(files)
@@ -363,6 +366,12 @@ def package(movie: Path, result: Path, sounds: list[Entry], texts: list[Entry], 
         entry.title = entry.title or (titles or {}).get(entry.stream, "")
     all_sounds = in_order(own_sounds, sounds)
     all_texts = in_order(own_tracks(movie, "subtitle", dropped) if keep_subtitles else [], texts)
+    if not keep_subtitles and extras.own_fonts and streams(movie, "attachment"):
+        # A player prefers an attached font to an installed one of the same family, so the fonts of the old
+        # subtitles would change the look and the width of the new ones.
+        extras = replace(extras, own_fonts=False)
+        if not is_mp4(result):
+            print("left out: the fonts attached to the film, because they belong to its subtitles")
     for stream in streams(movie, "video")[1:]:
         print(f"left out: picture 0:{stream['index']}, because only the first one is taken")
     unfinished = unfinished_name(result)

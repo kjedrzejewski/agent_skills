@@ -23,7 +23,7 @@ voice_over.py embed movie.voice -o movie.voice-over.mkv \
 ```
 
 - **Track 1, default**: the voice over the quieter original. **Track 2**: the original, untouched.
-- The picture is copied bit by bit; other tracks, chapters, fonts and the cover picture are kept. The subtitles the film already has stay as well, after the one marked with `default`; `--no-subtitles` leaves them out.
+- The picture is copied bit by bit; other tracks, chapters, fonts and the cover picture are kept. The subtitles the film already has stay as well, after the one marked with `default`; `--no-subtitles` leaves them out, together with the fonts attached for them.
 - **Subtitles**: with a voice-over, the version without dialogue (only signs, cards and songs) should be on when the film starts: mark it with `default`. Add the full version as a second track. The language is taken from the name of the file; `lang=` and `title=` say something else.
 - MKV keeps styled subtitles. MP4 plays on more devices but shows subtitles as plain text.
 - An existing result is replaced only with `--overwrite`, only after the new one is complete and checked, and never while a player has it open.

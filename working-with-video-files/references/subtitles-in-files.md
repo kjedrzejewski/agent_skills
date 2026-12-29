@@ -38,7 +38,7 @@ package_video.py movie.mkv -o movie.new.mkv \
 - **`forced`** marks subtitles only for what is said in a foreign language; many players show them unasked.
 - **`track=0:a:1`** takes one track out of another film. **`encoding=cp1251`** is for old subtitle files that are not in UTF-8.
 - **Fonts** attached with `--font` travel with the MKV. Subtitles refer to a font by its internal name, not by the name of its file. Attach only fonts whose licence allows it.
-- The original tracks stay, unless `--no-subtitles` or `--drop 0:a:1` says otherwise. Whatever cannot be taken over is listed as "left out".
+- The original tracks stay, unless `--no-subtitles` or `--drop 0:a:1` says otherwise. `--no-subtitles` also leaves out the attached fonts: a player would use them for your subtitles, if the family has the same name. Whatever cannot be taken over is listed as "left out".
 - The tool writes a new file, checks it (tracks, length, number of picture packets) and only then puts it in place.
 
 ## Things that surprise in MP4

@@ -46,6 +46,7 @@ from translation_parts.plan import Plan, load_plan, numbered_cues, save_plan
 from translation_parts.reading_time import ends_for_reading, latest_ends
 
 TOO_FAST = 1.1              # the reviewer is told when a text exceeds the reading speed by this factor
+PICTURE_LINES = 4           # a card or a sign has at most this many lines, if longer lines make it possible
 LEFT = 4                    # place on the numeric keypad: left edge, half-way up
 
 
@@ -224,12 +225,24 @@ def _read_marks(text: str) -> dict[str, str]:
     return marks
 
 
+def _lay_out_picture_text(lines: list[str], lang: Language) -> str:
+    """A long card reads better in four longer lines than in eight short ones, so its lines may grow, up to
+    twice the usual length. That is also what check_subtitles.py accepts for text from the picture."""
+    for length in (None, *range(lang.line + 1, 2 * lang.line + 1)):
+        text = "\n".join(wrap(line, lang, length) for line in lines)
+        if text.count("\n") < PICTURE_LINES:
+            return text
+    return "\n".join(wrap(line, lang) for line in lines)
+
+
 def _lay_out(text: str, cue: dict, lang: Language) -> str:
     """Break the lines. Breaks made by the translator stay if they mean something (two speakers, a caption)
     or if the lines fit; otherwise the text is broken anew."""
     lines = [line.strip() for line in text.split("\n") if line.strip()]
     two_speakers = any(line[0] in "-–—" for line in lines[1:])
-    if cue["kind"] in PICTURE_KINDS or two_speakers:
+    if cue["kind"] in PICTURE_KINDS:
+        return _lay_out_picture_text(lines, lang)
+    if two_speakers:
         return "\n".join(wrap(line, lang) for line in lines)
     if all(text_length(line, lang) <= lang.line for line in lines):
         return "\n".join(lines)
