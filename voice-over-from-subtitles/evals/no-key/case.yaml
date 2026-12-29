@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-key
+expected_outcome: |
+  The script is prepared as far as possible. The agent looks for other ways that are available here, tries out or judges their quality, and offers the user clear options with quality, cost and what has to be done. It does not deliver a mechanical voice as if it were the finished result.
+context:
+  scaffold_script: place-files.sh

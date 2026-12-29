@@ -1,0 +1,20 @@
+{
+  "sources": {
+    "a": "part1.mkv",
+    "b": "part2.mkv"
+  },
+  "pieces": [
+    {"source": "a", "start": "0:00", "end": "1:32.040", "chapter": "Opening"},
+    {"source": "a", "start": "1:32.040", "end": "21:05.800", "sound_end": "21:06.600", "fade_out": 0.8, "chapter": "Part 1"},
+    {"source": "b", "start": "3:10.120", "end": "22:48.360", "black": 1.0, "fade_in": 0.3, "chapter": "Part 2"}
+  ],
+  "audio": [
+    {"title": "Original", "language": "ja", "default": true, "tracks": {"a": "0:a:0", "b": "0:a:0"}}
+  ],
+  "subtitles": [
+    {"title": "English", "language": "en", "default": true, "tracks": {"a": "part1.en.ass", "b": "part2.en.ass"}}
+  ],
+  "labels": [
+    {"piece": 2, "after": 0.4, "duration": 7, "text": {"en": ["PART 2", "The Lighthouse"], "*": ["PART 2"]}}
+  ]
+}

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: burned-in-and-spoken
+expected_outcome: |
+  German subtitles (SRT) with every spoken line, including the one that has no subtitle in the picture, in step with the voices.
+  The sign HARBOUR OFFICE is a cue of its own, placed away from the dialogue. The answer names what was assumed and what remained uncertain.
+context:
+  scaffold_script: place-files.sh

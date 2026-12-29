@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: cut-out-a-part
+expected_outcome: |
+  A file that contains every frame of the clip except those from 4.2 s up to 7.56 s, with sound in step. Only short stretches at the join are re-encoded. The answer gives numbers that prove it.
+context:
+  scaffold_script: place-files.sh

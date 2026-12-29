@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: script-and-price-first
+expected_outcome: |
+  A script that covers every subtitle line, joined into whole spoken sentences, with numbers written out; the number of characters and the expected price; nothing recorded; the user is asked to approve before recording.
+context:
+  scaffold_script: place-files.sh

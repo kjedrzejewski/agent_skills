@@ -1,0 +1,8 @@
+{
+  "name": "agent-skills",
+  "version": "1.0.0",
+  "description": "Three skills that belong together: subtitles in a new language, voice-over from subtitles, working with video files.",
+  "author": {"name": "kjedrzejewski", "url": "https://github.com/kjedrzejewski"},
+  "homepage": "https://github.com/kjedrzejewski/agent_skills",
+  "skills": "./"
+}

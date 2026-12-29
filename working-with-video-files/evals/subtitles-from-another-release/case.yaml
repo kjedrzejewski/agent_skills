@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: subtitles-from-another-release
+expected_outcome: |
+  The difference between the two releases is measured (other_release.mp4 starts with 2.4 seconds of black), and a corrected SRT for clip1.mp4 is written with every line shifted by that amount.
+context:
+  scaffold_script: place-files.sh

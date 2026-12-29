@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: names-and-forms
+expected_outcome: |
+  Two SRT files with the same twelve cues and times as the Japanese one. Names follow the glossary, forms follow the notes (gender of the speaker, formal and informal address),
+  and the sentence split over cues 3 and 4 reads as one sentence.
+context:
+  scaffold_script: place-files.sh

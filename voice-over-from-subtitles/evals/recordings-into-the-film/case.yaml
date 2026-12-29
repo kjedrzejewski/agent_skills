@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: recordings-into-the-film
+expected_outcome: |
+  A film file with the voice over the quieter original as the default track and the untouched original as the second track. The picture is copied, no sentences overlap, and nothing was recorded again.
+context:
+  scaffold_script: place-files.sh
