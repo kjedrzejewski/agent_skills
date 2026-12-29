@@ -20,7 +20,7 @@ from pathlib import Path
 
 from common.languages import language, words
 from common.requirements import module_state
-from common.sample import SIGN, make_scene, voices
+from common.sample import HARD_LINES, SIGN, SLIDE, make_hard_lines, make_scene, make_slide, voices
 from common.subtitles import Subtitle, read_subtitles, write_srt
 from common.system import rerun_with, setup_console
 from common.trial import Trial, expect
@@ -36,6 +36,15 @@ GERMAN = {
     "No letter. Only this key.": "Keinen Brief. Nur diesen Schlüssel.",
     SIGN: "HAFENAMT",
 }
+CARD = ["LEUCHTTURM VON MORRIS",                            # broken by the translator into too many lines
+        "Erbaut im Jahr 1843 auf einem Felsen vor der Küste, eine Stunde vom Hafen.",
+        "Der letzte Wärter ging im Herbst 1971.", "Seitdem brennt das Licht von selbst,",
+        "und niemand weiß, wer den Schlüssel hat.", "Besucher sind willkommen, wenn es nicht regnet."]
+GLOSSARY = """| en | de | notes |
+|---|---|---|
+| lighthouse (building; not the club) | Leuchtturm (Mz. Leuchttürme; nie \"Leuchtfeuer\") | official |
+| Captain Morris | Käpt'n Morris | |
+"""
 
 
 def same_words(a: str, b: str) -> bool:
@@ -68,10 +77,29 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
         expect(right == len(expected), f"only {right} of {len(expected)} subtitles read correctly")
         return f"{right} of {len(expected)} subtitles, text and time right"
 
+    def read_hard_lines() -> str:
+        make_hard_lines(folder / "hard.mp4")
+        trial.tool("read_burned_subtitles.py", "hard.mp4", "--region", REGION, "--lang", "en", "-o", "hard.srt")
+        found = read_subtitles(folder / "hard.srt")
+        for start, end, text, _ in HARD_LINES:
+            here = [f for f in found if same_words(f.text, text) and abs(f.start - start) < 0.1]
+            expect(len(here) == 1, f"\"{text}\" at {start} s was found {len(here)} times")
+        expect(len(found) == len(HARD_LINES), f"{len(found)} subtitles instead of {len(HARD_LINES)}")
+        return "a repeated one, a pale one, one over a cut"
+
     def read_sign() -> None:
         trial.tool("read_screen_text.py", "scene.mp4", "--lang", "en", "--skip", REGION, "-o", "screen")
         found = (folder / "screen.md").read_text(encoding="utf-8")
         expect(SIGN in found, f"the sign \"{SIGN}\" was not found")
+
+    def read_slide() -> str:
+        make_slide(folder / "slide.mp4")
+        trial.tool("read_screen_text.py", "slide.mp4", "--lang", "en", "-o", "slide")
+        rows = (folder / "slide.md").read_text(encoding="utf-8")
+        for start, text in SLIDE:
+            expect(re.search(rf"\| ~?0:0{start:.2f}–.*{text}", rows) is not None,
+                   f"\"{text}\", which appears at {start} s, was not found there")
+        return "every line from its first frame"
 
     def transcribe() -> str:
         trial.tool("transcribe.py", "scene.mp4", "--lang", "en", "-o", "speech.srt")
@@ -110,9 +138,30 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
             rows.append(f"{number} | {german}")
         result = folder / "translation/T01.result.txt"
         result.write_text("\n".join(["# de", *rows, ""]), encoding="utf-8")
+        for name in ("._T01.result.txt", "._own.fixes.txt"):            # some systems leave such files behind
+            (folder / "translation" / name).write_bytes(b"\x00\x05\x16\x07")
         trial.tool("translation.py", "assemble", "cues.json", "translation", "--base", "scene")
         expect(len(read_subtitles(folder / "scene.de.srt")) == len(GERMAN), "a cue is missing")
         return f"{len(rows)} cues assembled"
+
+    def lay_out_card() -> str:
+        write_srt(folder / "card.srt", [Subtitle(1, 9, "THE LIGHTHOUSE")])
+        (folder / "card.fixes.txt").write_text("# fields\n1 | kind=card\n", encoding="utf-8")
+        trial.tool("cues.py", "create", "-o", "card.json", "--base", "card.srt", "--lang", "en")
+        trial.tool("cues.py", "fix", "card.json", "card.fixes.txt")
+        trial.tool("translation.py", "blocks", "card.json", "--targets", "de", "-o", "card")
+        (folder / "card/T01.result.txt").write_text("# de\n1 | " + "\\n".join(CARD) + "\n", encoding="utf-8")
+        trial.tool("translation.py", "assemble", "card.json", "card", "--base", "card")
+        lines = read_subtitles(folder / "card.de.srt")[0].text.split("\n")
+        expect(lines[0] == CARD[0] and len(lines) <= 4, f"{len(lines)} lines: {' / '.join(lines)}")
+        return f"{len(CARD)} lines became {len(lines)}"
+
+    def check_names() -> str:
+        (folder / "glossary.md").write_text(GLOSSARY, encoding="utf-8")
+        output = trial.tool("glossary.py", "check", "--source", "scene.en.checked.srt", "--translation",
+                            "scene.de.srt", "--glossary", "glossary.md", allowed=(1,))
+        expect("Captain Morris" in output and "1 of them need" in output, f"unexpected report: {output}")
+        return "finds the name that is not as agreed"
 
     def final_check() -> None:
         trial.tool("check_subtitles.py", "scene.de.srt", "--lang", "de", "--source", "scene.en.checked.srt",
@@ -126,11 +175,15 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
     trial.step("looking at what the clip offers",
                lambda: trial.tool("inspect_source.py", "scene.mp4", "--lang", "en") and None)
     trial.step("reading subtitles from the picture", read_subtitles_from_picture, missing=no_reader)
+    trial.step("reading lines that are easily overlooked", read_hard_lines, missing=no_reader)
     trial.step("reading the sign", read_sign, missing=no_reader)
+    trial.step("reading a slide that fills with text", read_slide, missing=no_reader)
     trial.step("building the canonical text", canonical_text)
     trial.step("transcribing speech", transcribe, missing=no_speech)
     trial.step("adding what is missing", add_what_is_missing)
     trial.step("blocks for the translator, assembling", translate)
+    trial.step("a card with many lines", lay_out_card)
+    trial.step("names against the glossary", check_names)
     trial.step("final check", final_check)
     trial.step("styled subtitles", style)
 

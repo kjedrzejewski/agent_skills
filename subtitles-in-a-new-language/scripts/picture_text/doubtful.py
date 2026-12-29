@@ -29,7 +29,7 @@ def write_doubtful(srt: Path, places: list[dict]) -> Path | None:
         _draw_sheet(places[first:first + ROWS], srt.with_name(f"{name}.doubtful_{first // ROWS + 1:02d}.png"))
     rows = []
     for index, place in enumerate(places):
-        cells = (place["n"], clock(place["start"], 1), _cell(place["text"]), "; ".join(place["doubts"]),
+        cells = (place["n"], clock(place["start"], 1), _cell(place["text"]) or "nothing", "; ".join(place["doubts"]),
                  _what_was_seen(place["readers"]), f"{index // ROWS + 1:02d}")
         rows.append(f"| {' | '.join(map(str, cells))} |\n")
     return write_file(listing, _introduction(srt.name, name) + "".join(rows))

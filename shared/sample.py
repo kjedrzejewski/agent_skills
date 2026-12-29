@@ -1,6 +1,8 @@
 """sample.py -- makes short clips with known content, for trying the tools out on this computer.
 
   make_scene(folder)            a 20-second scene: two people talk, subtitles and a sign are in the picture
+  make_hard_lines(file)         7 seconds with subtitles that are easily overlooked
+  make_slide(file)              a still slide on which one line after another appears
   make_counter(file, number)    a clip in which every frame carries its own number as a pattern of bars
   read_counter(picture)         -> (number of the clip, number of the frame)
   voices("en"), speak(…)        speech of the system, if there is any
@@ -33,6 +35,14 @@ LINES = [                                                   # (speaker, line)
 SPEAKERS = {"Nora": ("Samantha", "Kathy", "Karen", "Moira"), "Tom": ("Daniel", "Alex", "Aaron", "Rishi")}
 SIGN = "HARBOUR OFFICE"
 SIGN_TIME = (2.0, 6.0)
+HARD_LINES = [                                              # (start, end, text, colour)
+    (0.6, 1.4, "Wait!", (255, 255, 255)),
+    (1.72, 2.52, "Wait!", (255, 255, 255)),                 # the same word again after a short gap
+    (3.0, 4.4, "Nobody heard the bell.", (110, 110, 110)),  # hardly brighter than the picture behind it
+    (4.8, 6.4, "The door was open.", (255, 255, 255)),      # over a cut from a dark to a bright picture
+]
+HARD_CUT = 5.2                                              # [s] when that cut comes
+SLIDE = [(0.0, "The old lighthouse"), (2.0, "built in 1843"), (4.0, "closed in 1971")]      # (appears at, line)
 COUNTER_BITS = 20                                           # 4 bits for the clip, 16 for the frame
 
 
@@ -156,6 +166,51 @@ def make_scene(folder: str | Path, burn_in: bool = True, only_spoken: tuple[int,
         track = write_wav(Path(temporary) / "sound.wav", sound)
         _write_video(folder / "scene.mp4", (width, height), pictures(), track)
     return {"lines": lines, "sign": {"text": SIGN, "start": SIGN_TIME[0], "end": SIGN_TIME[1]}}
+
+
+def make_hard_lines(path: str | Path) -> Path:
+    """Write a silent clip with HARD_LINES in the picture."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    width, height, font = 960, 540, ImageFont.load_default(30)
+
+    def pictures():
+        for number in range(int(7 * FPS)):
+            now = number / FPS
+            pixels = np.asarray(_background(width, height, now), np.float32)
+            pixels = 150 + pixels * 0.4 if now >= HARD_CUT - 1e-6 else 40 + pixels * 0.25
+            picture = Image.fromarray(pixels.astype(np.uint8))
+            for start, end, text, colour in HARD_LINES:
+                if start - 1e-6 <= now < end - 1e-6:
+                    outline = 2 if min(colour) == 255 else 0
+                    ImageDraw.Draw(picture).text((width / 2, height - 45), text, font=font, fill=colour, anchor="mm",
+                                                 stroke_width=outline, stroke_fill="black")
+            yield picture
+
+    with tempfile.TemporaryDirectory() as temporary:
+        track = write_wav(Path(temporary) / "sound.wav", np.zeros(7 * RATE))
+        _write_video(Path(path), (width, height), pictures(), track)
+    return Path(path)
+
+
+def make_slide(path: str | Path) -> Path:
+    """Write a silent clip with SLIDE: nothing in it moves, there is only more and more text."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    width, height, font = 1280, 720, ImageFont.load_default(34)
+
+    def pictures():
+        for number in range(int(6 * FPS)):
+            picture = Image.new("RGB", (width, height), (24, 40, 66))
+            for row, (start, text) in enumerate(SLIDE):
+                if number / FPS >= start - 1e-6:
+                    ImageDraw.Draw(picture).text((120, 140 + 130 * row), text, font=font, fill="white")
+            yield picture
+
+    with tempfile.TemporaryDirectory() as temporary:
+        track = write_wav(Path(temporary) / "sound.wav", np.zeros(6 * RATE))
+        _write_video(Path(path), (width, height), pictures(), track)
+    return Path(path)
 
 
 def make_counter(path: str | Path, number: int, seconds: float = 12.0) -> Path:

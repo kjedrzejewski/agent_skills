@@ -110,6 +110,7 @@ def _instructions(name: str, plan: Plan, reading: list[str]) -> list[str]:
         "  Under the heading \"?\" the speaker is not known, so several people may be talking.",
         "- Two lines at most; text from the picture (card, sign, title, name) may have four. Lines are",
         "  broken automatically, so write \\n only where a break has a meaning, as between two speakers.",
+        "  A long card: its heading in the first line, the text below it as one paragraph without \\n.",
         *[f"  {lang.name}: {lang.line} characters a line, {lang.reading:g} characters a second can be read."
           for lang in plan.targets],
         "- After ‖ come hints:",

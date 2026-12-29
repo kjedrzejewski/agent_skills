@@ -30,6 +30,7 @@ stays on the screen up to one second longer, but only until the next text appear
 from __future__ import annotations
 
 import argparse
+import bisect
 import shlex
 from pathlib import Path
 
@@ -47,6 +48,7 @@ from translation_parts.reading_time import ends_for_reading, latest_ends
 
 TOO_FAST = 1.1              # the reviewer is told when a text exceeds the reading speed by this factor
 PICTURE_LINES = 4           # a card or a sign has at most this many lines, if longer lines make it possible
+SENTENCE_MARKS = ".,;:!?…—、。，！？；："          # at the end of a line: it belongs to a running text
 LEFT = 4                    # place on the numeric keypad: left edge, half-way up
 
 
@@ -101,7 +103,7 @@ def blocks(options: argparse.Namespace) -> int:
     if not any(cue.get("speaker") for cue in cues):
         print("The cues do not say who speaks, so the translator has to guess it; see cues.py sheets.")
     save_plan(folder, plan)
-    if any(folder.glob("*.result.txt")):
+    if any(folder.glob("[!.]*.result.txt")):            # not the hidden files some systems add
         print("The answers that are there already have been kept.")
     print(f"Next: translate each block (its .md file says how).\n"
           f"translation.py status {folder} shows what is missing.")
@@ -225,14 +227,40 @@ def _read_marks(text: str) -> dict[str, str]:
     return marks
 
 
+def _as_running_text(lines: list[str]) -> list[str]:
+    """Lines joined wherever a sentence goes on or a new one follows it. Headings and the items of a form or a
+    list, which have no punctuation at their end, keep lines of their own."""
+    rows = lines[:1]
+    for line in lines[1:]:
+        if rows[-1].rstrip("\"'”’»)")[-1:] in SENTENCE_MARKS or line[0].islower():
+            rows[-1] = one_line(f"{rows[-1]}\n{line}")
+        else:
+            rows.append(line)
+    return rows
+
+
 def _lay_out_picture_text(lines: list[str], lang: Language) -> str:
     """A long card reads better in four longer lines than in eight short ones, so its lines may grow, up to
-    twice the usual length. That is also what check_subtitles.py accepts for text from the picture."""
-    for length in (None, *range(lang.line + 1, 2 * lang.line + 1)):
-        text = "\n".join(wrap(line, lang, length) for line in lines)
-        if text.count("\n") < PICTURE_LINES:
-            return text
-    return "\n".join(wrap(line, lang) for line in lines)
+    twice the usual length. That is also what check_subtitles.py accepts for text from the picture. If this is
+    not enough, breaks inside a running text go; a list of short lines stays as it is."""
+    def broken(layout: list[str], length: int | None) -> str:
+        return "\n".join(wrap(line, lang, length) for line in layout)
+
+    def fits(text: str) -> bool:
+        return text.count("\n") < PICTURE_LINES
+
+    widest = 2 * lang.line
+    result = broken(lines, widest)
+    if not fits(result) and any(text_length(line, lang) > lang.line for line in lines):
+        lines = _as_running_text(lines)
+        result = broken(lines, widest)
+    if not fits(result):
+        return result
+    if fits(usual := broken(lines, None)):
+        return usual
+    lengths = range(lang.line + 1, widest)              # the shortest lines that are long enough
+    number = bisect.bisect_left(lengths, True, key=lambda length: fits(broken(lines, length)))
+    return broken(lines, [*lengths, widest][number])
 
 
 def _lay_out(text: str, cue: dict, lang: Language) -> str:
@@ -304,7 +332,9 @@ def assemble(options: argparse.Namespace) -> int:
     elif short:
         print(f"Stay on the screen longer so that they can be read: {ranges(short)}.")
     names = [shlex.quote(str(path)) for path in (paths[codes[0]], paths[source.code], options.cues)]
-    print(f"Next: check_subtitles.py {names[0]} --lang {codes[0]} --source {names[1]} --cues {names[2]}")
+    print(f"Next: read the subtitles once from beginning to end, like a viewer. Corrections go to\n"
+          f"  {folder / OWN}, then assemble again. After that:\n"
+          f"  check_subtitles.py {names[0]} --lang {codes[0]} --source {names[1]} --cues {names[2]}")
     return 0
 
 

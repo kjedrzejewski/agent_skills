@@ -50,6 +50,9 @@ read_burned_subtitles.py movie.mkv --region 10%:82%:80%:14% --lang ja -o movie.j
 **Mode** is found automatically; `--mode` overrides it. `bar`: the text lies on plain black. `picture`: it lies on the film itself. In both the limits are exact to the frame; only the edges of a slow fade are uncertain by a few frames.
 
 **Doubtful places** are listed in `movie.ja.doubtful.md` with contact sheets next to it, usually a few percent of all subtitles. Look at the sheets, write corrections to `movie.ja.fixes.txt` (`number | correct text`) and run the same command with `--apply-fixes`. The numbers are those of the doubtful list, not of the SRT; without a text after the bar the subtitle is deleted.
+An entry without a text means letters that no reader recognised. Look at its picture: write the text if there is one; if it is only a pattern of the film, leave the entry alone.
+
+**Pale letters**, grey or half-transparent as in flashbacks, are found with `--faint`. It looks at weaker edges and reads more frames, so it takes a little longer.
 
 **Two readers.** If both Vision and PaddleOCR are installed, the second one checks the first automatically (`--second-engine none` turns it off). When two different programs agree, they are almost always right, so only the disagreements need a look. High confidence reported by a single reader guarantees nothing: check numbers on the picture every time.
 
@@ -57,7 +60,13 @@ read_burned_subtitles.py movie.mkv --region 10%:82%:80%:14% --lang ja -o movie.j
 
 **Position tells what it is.** Bottom centre is dialogue; the top is usually a second speaker, a radio or a phone; the side is a song or a caption.
 
-What readers cannot do: handwriting, heavily stylised letters, vertical text. Look at such places on an enlarged picture. To read a single picture, use `ocr.py frame.png --lang ja`; `ocr.py --list --lang ja` shows which readers know the language.
+What readers cannot do: handwriting, heavily stylised letters, vertical text. Look at such places on an enlarged picture. `contact_sheet.py` of `working-with-video-files` makes pictures from chosen moments, each with its time, and `--zoom` with the region of the subtitles puts many strips on one sheet:
+
+```
+contact_sheet.py movie.mkv 1:23 4:07 12:30 --zoom 10%:82%:80%:14% --columns 2 --rows 10 -o strips.png
+```
+
+To read a single picture, use `ocr.py frame.png --lang ja`; `ocr.py --list --lang ja` shows which readers know the language.
 
 ## Speech
 

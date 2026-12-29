@@ -14,7 +14,7 @@ RIGHT_TO_LEFT = ("Arab", "Hebr")
 EAST_ASIAN = ("Hani", "Kana", "Hang")
 SAME_SIZE = 1.8             # pieces of one line differ in height by less than this factor (a and g)
 WIDE_SPACE = 0.6            # part of the letter height; a wider gap is a space even in scripts without spaces
-WIDE_GAP = 0.4              # part of the letter width; a wider gap between Chinese characters is a space
+WIDE_GAP = 0.32             # part of the letter width; a wider gap between Chinese characters is a space
 FULLER_READING = 0.25       # part of the votes that is enough for a reading that contains the winning one
 
 # Japanese characters that look the same in two scripts: katakana first, then kanji or hiragana. Pairs that

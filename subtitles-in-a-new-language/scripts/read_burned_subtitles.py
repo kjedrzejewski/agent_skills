@@ -13,7 +13,8 @@ Output:
                          keypad, too: {\an1} is bottom left, {\an9} top right
   movie.es.other.srt     with --split-scripts: the lines written in another script than the first language
   movie.es.jsonl         one line per subtitle: time, place in % of the picture, what each reader saw
-  movie.es.doubtful.md   places worth a look and why, with pictures in movie.es.doubtful_01.png and so on
+  movie.es.doubtful.md   places worth a look and why, with pictures in movie.es.doubtful_01.png and so on; also
+                         letters that no reader recognised, which stand in the SRT only after you write them
   movie.es.fixes.txt     written by you: "number | correct text", without text = delete; numbers as in the
                          .jsonl and .doubtful.md files; --apply-fixes writes the SRT again with them
 
@@ -40,18 +41,18 @@ rerun_with("numpy", how_to_install="python3 -m pip install numpy pillow")   # an
 from ocr import ENGINES, ReaderError, available, reader                     # noqa: E402
 from picture_text.doubtful import write_doubtful                            # noqa: E402
 from picture_text.found import Found, from_png                              # noqa: E402
-from picture_text.lines import Box, foreign_characters, normal, restore_spaces      # noqa: E402
+from picture_text.lines import foreign_characters, normal, restore_spaces   # noqa: E402
 from picture_text.opinions import (SINGLE_FRAMES, Choice, Opinion, ask,     # noqa: E402
                                    ask_first_reader, choose_text, language_of)
 from picture_text.options import positive, stretch_of, whole_positive          # noqa: E402
 from picture_text.strips import find_subtitles, make_strips                 # noqa: E402
+from picture_text.unread import UsualPlaces, position_of                    # noqa: E402
 from picture_text.work import Journal                                       # noqa: E402
 
 SHORTEST = 0.12             # s; what vanishes sooner is noise in the film that looked like a letter
 MOMENT = 0.3                # s; a text this short has been read once or twice only
 CERTAIN = 0.5               # a single reader has to be at least this certain (0 = often wrong, 1 = certain)
 LONG = 20.0                 # s; a text that stays this long may be a badge or a watermark
-SIDE = 13.0                 # % of the width; a text farther from the centre than this stands at a side
 MANY_CUT = 5                # so many texts at the edge of a region mean that the region is too small
 
 
@@ -59,20 +60,27 @@ MANY_CUT = 5                # so many texts at the edge of a region mean that th
 
 def judge(found: Found, opinions: list[Opinion], two_readers: bool,
           languages: list[Language]) -> dict | None:
-    """The finished entry of one subtitle, or None when nobody sees a text there."""
+    """The finished entry of one subtitle, or None when it is a pattern of the film. Letters that nobody can
+    read give an entry without text."""
     choice = choose_text(opinions, languages)
     seen = [opinion for opinion in opinions if normal(opinion.text)]
-    if not seen or _is_noise(choice, seen):
+    if not seen:
+        return _entry(found, "", opinions, ["no reader recognises these letters"])
+    if _is_noise(choice, seen):
         return None
     doubts = _doubts_about_text(choice, seen, two_readers, languages) + _doubts_about_place(found)
     if not two_readers and found.end - found.start < MOMENT:
         doubts.append(f"on the screen for only {found.end - found.start:.1f} s")
     text = choice.text if "\n" in choice.text else restore_spaces(choice.text, from_png(found.picture))
+    agreement = choice.readers > 1 if two_readers else choice.variants == 1
+    return _entry(found, text, opinions, doubts, agreement)
+
+
+def _entry(found: Found, text: str, opinions: list[Opinion], doubts: list[str], agreement: bool = False) -> dict:
     return {"start": found.start, "end": found.end, "text": text, "position": position_of(found.box),
             "box": found.box, "readers": [{"reader": o.reader, "source": o.source, "text": o.text,
                                            "confidence": round(o.confidence, 2)} for o in opinions],
-            "agreement": choice.readers > 1 if two_readers else choice.variants == 1, "doubts": doubts,
-            "picture": found.picture, "cut": found.cut}
+            "agreement": agreement, "doubts": doubts, "picture": found.picture, "cut": found.cut}
 
 
 def _is_noise(choice: Choice, seen: list[Opinion]) -> bool:
@@ -110,12 +118,10 @@ def _doubts_about_place(found: Found) -> list[str]:
     return doubts
 
 
-def position_of(box: Box) -> int:
-    """Place as on a numeric keypad: 2 bottom centre, 8 top centre; 1, 3, 7, 9 at the sides."""
-    middle_x, middle_y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    row = 7 if middle_y < 40 else 4 if middle_y < 60 else 1
-    column = 0 if middle_x < 50 - SIDE else 2 if middle_x > 50 + SIDE else 1
-    return row + column
+def without_patterns(entries: list[dict]) -> list[dict]:
+    """Letters that nobody can read stay only where a subtitle may stand."""
+    usual = UsualPlaces([(entry["box"], entry["text"]) for entry in entries if entry["text"]])
+    return [entry for entry in entries if entry["text"] or usual.fit(entry["box"])]
 
 
 # ---------------------------------------------------------------- files
@@ -136,7 +142,7 @@ def write_subtitles(files: Files, entries: list[dict], split_by: Language | None
     """The SRT, and with `split_by` a second one for the lines in another script."""
     own, other = [], []
     for entry in entries:
-        for line in entry["text"].split("\n"):
+        for line in entry["text"].split("\n") if entry["text"] else ():
             target = own if not split_by or matches_language(line, split_by) else other
             if target and target[-1].number == entry["n"]:
                 target[-1].text += f"\n{line}"
@@ -181,7 +187,7 @@ def apply_fixes(files: Files, split_by: Language | None) -> int:
                  f"Expected: number | text, with a number from {files.details.name}")
         entries[int(number)]["text"] = text.strip().replace("\\n", "\n")
         fixed.add(int(number))
-    write_subtitles(files, [entry for entry in entries.values() if entry["text"]], split_by)
+    write_subtitles(files, list(entries.values()), split_by)
     left = [str(number) for number, entry in entries.items() if entry["doubts"] and number not in fixed]
     print(f"{len(fixed)} corrections used." + (f" Still doubtful: {', '.join(left)}" if left else ""))
     return 0
@@ -222,7 +228,7 @@ def read_film(options: argparse.Namespace, files: Files, languages: list[Languag
     regions = [parse_region(region, info.width, info.height) for region in options.region]
     settings = {"video": str(video.resolve()), "changed": video.stat().st_mtime, "regions": regions,
                 "start": start, "end": end, "languages": options.lang, "mode": options.mode,
-                "fps": options.fps, "engine": options.engine}
+                "fps": options.fps, "faint": options.faint, "engine": options.engine}
     with reader(languages, options.engine, options.workers) as ocr:
         second = choose_second(options.second_engine, ocr.name, languages)
         strips = make_strips(video, regions, options.mode, start, end)
@@ -232,15 +238,17 @@ def read_film(options: argparse.Namespace, files: Files, languages: list[Languag
         journal = Journal(files.journal, settings)
         if journal.position is not None:
             print(f"Continuing from {clock(journal.position)}.", flush=True)
-        found = find_subtitles(video, strips, ocr, options.fps, start, end, journal)
-        found = [one for one in found if one.end - one.start >= SHORTEST]
+        found = find_subtitles(video, strips, ocr, options.fps, start, end, journal, options.faint)
+        usual = UsualPlaces([(one.box, one.text) for one in found if one.text])
+        found = [one for one in found if one.end - one.start >= SHORTEST
+                 and (not one.unread or usual.fit(one.box))]
         found.sort(key=lambda one: (one.start, -one.box[1]))
         opinions = ask_first_reader(found, ocr)
     if second and not ask_second_reader(second, found, opinions, languages, options.workers):
         second = None
     entries = [judge(one, said, second is not None, languages) for one, said in zip(found, opinions)]
     split_by = languages[0] if options.split_scripts else None
-    write_results(files, [entry for entry in entries if entry], split_by)
+    write_results(files, without_patterns([entry for entry in entries if entry]), split_by)
     journal.remove()
     return 0
 
@@ -257,6 +265,8 @@ def main() -> int:
                     help="bar = letters on plain black, picture = over the film (default: found by looking)")
     ap.add_argument("--fps", type=positive, default=4.0,
                     help="how often per second the film is checked for a new text (default 4)")
+    ap.add_argument("--faint", action="store_true",
+                    help="for pale or half-transparent letters over the film: also looks at weaker edges")
     ap.add_argument("--engine", choices=("auto", *ENGINES), default="auto", help="text reader")
     ap.add_argument("--second-engine", choices=("auto", "none", *ENGINES), default="auto",
                     help="another reader that checks the first one (default: the next best installed)")

@@ -6,6 +6,7 @@ Used by read_burned_subtitles.py:
   on_black    finds subtitles on plain black
   found       one subtitle that was found, with its averaged picture
   opinions    what the readers see in it, and which text is chosen
+  unread      letters that nobody can read: do they stand where a subtitle may be?
   doubtful    the list and the sheets of places worth a look
 
 Used by read_screen_text.py:

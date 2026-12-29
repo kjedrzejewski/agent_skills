@@ -41,6 +41,8 @@ Small differences, such as one misheard name, are not listed. They stand in the 
 
 Compare with subtitles in another language too (`--against movie.en.ass`; then only the times count): a line there without a counterpart in your text is most often a subtitle that was not read.
 
+**A second subtitle file**, for example a song at the side that was read from another region, comes in the same way: `cues.py gaps cues.json --against song.srt` prints its lines as rows for `# add`; change their kind to `song`. `cues.py show cues.json --start 20:00 --end 21:30` gives the numbers of the cues in a stretch, for corrections that concern all of them.
+
 Write corrections to a file instead of editing `cues.json`. What was changed, and why, stays on record. `cues.py fix cues.json fixes.txt` applies them, all or none:
 
 ```

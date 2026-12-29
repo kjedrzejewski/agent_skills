@@ -1,6 +1,6 @@
 # Task: review of a translation, corrections only
 
-Fill in the capitalised parts.
+Fill in the capitalised parts. Do not add a list of known departures to accept: this is a second, independent pair of eyes.
 
 ---
 
@@ -8,7 +8,7 @@ Read all files at once: NOTES (binding), GLOSSARY EXCERPT (binding), REVIEW FILE
 
 Find **errors**. Do not rewrite correct lines and do not polish style. Check in this order:
 
-1. **Meaning** against the source: distortions, omissions (place, time, person), additions, reversed negations, wrong numbers, swapped roles.
+1. **Meaning** against the source: distortions, omissions (place, time, person), additions, reversed negations, wrong numbers, swapped roles; an obligation turned into a plain statement; a line that can be understood the other way round, for example a rhetorical question that reads like a real one.
 2. **Names and terms**: only forms from the glossary; a term shortened so that it means something else.
 3. **Gender, number, forms of address** according to speaker and addressee.
 4. **Sentence limits**: a sentence that runs on without a full stop; two speakers never share one sentence.

@@ -12,6 +12,7 @@ from common.system import Progress
 from .found import Found, Seen, to_png
 from .on_black import BlackFinder
 from .over_film import FilmFinder
+from .pattern import FAINT, USUAL
 from .sampling import pictures_from
 from .work import Journal, read_ahead
 
@@ -80,7 +81,7 @@ class Strip:
     def _film_below(self) -> bool:
         return self.view.y + self.bottom / self.view.scale < self.view.video.height - 1
 
-    def prepare(self, ocr, samples_per_second: float) -> None:
+    def prepare(self, ocr, samples_per_second: float, faint: bool = False) -> None:
         """Set up the finder. On black no reader is needed, so `ocr` may be None there."""
         fps = float(self.view.video.fps)
         gap = GAP * self.view.video.width * self.view.scale
@@ -89,7 +90,7 @@ class Strip:
             return
         frame_bytes = (self.bottom - self.top) * (self.right - self.left)
         batch = max(10, min(int(BATCH_SECONDS * fps), int(MEMORY / frame_bytes)))
-        self.finder = FilmFinder(ocr, samples_per_second, fps, gap, batch)
+        self.finder = FilmFinder(ocr, samples_per_second, fps, gap, batch, FAINT if faint else USUAL)
 
     def cut_from(self, picture: np.ndarray) -> np.ndarray:
         return picture[self.top:self.bottom, self.left:self.right]
@@ -104,7 +105,7 @@ class Strip:
         return Found(start=round(times[seen.start], 3), end=round(times[seen.end], 3),
                      box=tuple(round(100 * value, 1) for value in box), picture=to_png(seen.picture),
                      text=seen.text, confidence=seen.confidence,
-                     cut=bool(left <= 2 or right >= self.right - self.left - 2))
+                     cut=bool(left <= 2 or right >= self.right - self.left - 2), unread=seen.unread)
 
 
 def make_strips(path: Path, regions: list[Region], mode: str, start: float, end: float) -> list[Strip]:
@@ -117,12 +118,12 @@ def make_strips(path: Path, regions: list[Region], mode: str, start: float, end:
     return strips
 
 
-def find_subtitles(path: Path, strips: list[Strip], ocr, samples_per_second: float,
-                   start: float, end: float, journal: Journal) -> list[Found]:
+def find_subtitles(path: Path, strips: list[Strip], ocr, samples_per_second: float, start: float, end: float,
+                   journal: Journal, faint: bool = False) -> list[Found]:
     """One pass through the film. Finished subtitles go to the journal, so an interruption costs little."""
     view = strips[0].view
     for strip in strips:
-        strip.prepare(ocr, samples_per_second)
+        strip.prepare(ocr, samples_per_second, faint)
     only_black = all(strip.on_black for strip in strips)
     frame_time = float(1 / view.video.fps)
     # Limits a little before the frames they mean, so that rounding cannot add or drop a frame.

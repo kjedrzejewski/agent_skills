@@ -47,7 +47,7 @@ Two limits apply: characters per line (42 in most alphabets, 16 or fewer in Chin
 
 | Kind | How |
 |---|---|
-| song | short and natural; no forced rhymes. Translate it once and use the same text wherever it returns |
+| song | short and natural; no forced rhymes. Wordless singing (ah, la la) is left out. Translate it once and use the same text wherever it returns, so give it a second look: its mistakes return, too |
 | title | the established title if there is one; otherwise in the style of the work |
 | card, document, message | complete, up to four lines; the heading in its own line, the rest without breaks: `assemble` makes the lines of a long card longer |
 | name caption | name in the first line, function in the second |
@@ -70,6 +70,7 @@ translation.py assemble cues.json translation/ --base movie
 ```
 
 The review is a second pair of eyes: a separate agent, or you with fresh attention. It returns **corrections only** (`R01.fixes.txt`, `number | full corrected text || reason`), in this order of importance: meaning, names, forms, punctuation, length. One review is enough; repeated reviews start changing style instead of errors.
+Do not tell the reviewer which departures from the glossary to accept, unless the user has decided them. A name that `glossary.py check` reports and that stays as it is belongs in the final report, with the reason.
 
 Then read the whole translation yourself, in order, like a viewer. Your own corrections go to `own.fixes.txt` and are applied last.
 

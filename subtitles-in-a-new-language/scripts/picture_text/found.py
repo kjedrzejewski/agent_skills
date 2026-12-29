@@ -23,6 +23,7 @@ class Seen(NamedTuple):
     picture: np.ndarray             # averaged picture of the text with a margin
     text: str = ""                  # what single frames said; empty when only the average will be read
     confidence: float = 0.0
+    unread: bool = False            # new letters that the reader did not recognise in single frames
 
 
 @dataclass
@@ -35,6 +36,7 @@ class Found:
     text: str
     confidence: float
     cut: bool                       # the text touches the edge of the region, so a part may be missing
+    unread: bool = False            # single frames showed letters that the reader did not recognise
 
     def as_json(self) -> dict:
         return {**asdict(self), "picture": base64.b64encode(self.picture).decode("ascii")}

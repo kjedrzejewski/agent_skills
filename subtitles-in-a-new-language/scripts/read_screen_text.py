@@ -44,7 +44,8 @@ from picture_text.work import Journal, read_ahead                           # no
 WIDTH = 2560                # px; larger pictures are reduced to it; small print is still readable
 GAP = 0.03                  # part of the width; a wider gap in a line separates two texts, e.g. two columns
 READ_AT_ONCE = 16           # frames
-SAME_PICTURE = 1.5          # mean difference of brightness up to which two frames are the same picture
+SAME_PICTURE = 0.05         # mean difference of brightness (0 to 255) up to which two frames are the same
+                            # picture; a new line on a slide changes it by a few tenths only
 SHORT_STRETCH = 60.0        # s; in a shorter piece of a film nothing is taken for a watermark or credits
 NEARLY_EVERY = 0.9          # part of the frame rate from which --fps means every frame
 

@@ -82,7 +82,7 @@ python3 scripts/cues.py fix cues.json fixes.txt
 ```
 
 `screen.result.txt` holds the texts from the picture that are worth translating, chosen from the list `movie.screen.md`: rows `start | end | kind | left,top,right,bottom | text` under the heading `# screen`.
-Settle every difference between the sources by looking at the picture or listening again. Do not pick the version that merely sounds better.
+Settle every difference between the sources by looking at the picture (`contact_sheet.py` of `working-with-video-files` makes pictures from chosen moments) or listening again. Do not pick the version that merely sounds better.
 
 ### 3. Settle names and terms → `references/3-names-and-terms.md`
 

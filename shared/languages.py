@@ -232,7 +232,7 @@ def _break_penalty(text: str, point: int, lang: Language) -> float:
     last_word, next_word = before.split()[-1], after.split()[0]
     penalty = 0
     if before[-1] in ".,;:!?…—、。，！？；：":
-        penalty -= 12                                        # after punctuation a break feels most natural
+        penalty -= 14                                        # after punctuation a break feels most natural
     elif last_word[:1].isupper() and next_word[:1].isupper():
         penalty += 30                                        # first name and surname
     if last_word.lower().strip(PUNCTUATION) in lang.no_line_end:

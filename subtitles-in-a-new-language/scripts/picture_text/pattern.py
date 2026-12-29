@@ -6,7 +6,7 @@ any other frame tells whether the text is there. This needs no OCR, works for ev
 is exact to the frame."""
 from __future__ import annotations
 
-from typing import Sequence
+from typing import NamedTuple, Sequence
 
 import numpy as np
 
@@ -14,9 +14,17 @@ from .lines import Box
 
 # Where has a text appeared?
 SQUARE = 16                 # px; frames are compared in squares of this size, about a third of a letter
-EDGE = 30                   # difference of brightness (0 to 255) that counts as an edge
-NEW_LETTERS = 20            # mean strength of the new edges in a square that has a piece of a letter in it
 SQUARES_APART = 3           # squares without new edges between two separate texts
+
+
+class Sensitivity(NamedTuple):
+    """How weak the edges of letters may be."""
+    edge: int               # difference of brightness (0 to 255) that counts as an edge
+    letter: int             # mean strength of the new edges in a square that has a piece of a letter in it
+
+
+USUAL = Sensitivity(edge=15, letter=10)
+FAINT = Sensitivity(edge=10, letter=5)          # for pale or half-transparent letters; more frames get read
 
 # Is this text in the frame?
 VISIBLE = 0.35              # the text counts as visible when this part of its edges is there: early in a fade
@@ -35,15 +43,17 @@ def edges_of(gray: np.ndarray) -> np.ndarray:
     return signed[:, 2:] - signed[:, :-2]
 
 
-def new_letters(edges: np.ndarray, before: np.ndarray, later: np.ndarray) -> np.ndarray:
-    """Which squares have edges that were not there before and have not moved a moment later?"""
+def new_letters(edges: np.ndarray, before: np.ndarray | None, later: np.ndarray,
+                least: Sensitivity = USUAL) -> np.ndarray:
+    """Which squares have edges that were not there before (None = nothing was) and have not moved a moment
+    later?"""
     strength = np.abs(edges)
-    is_new = np.abs(edges - before) > strength / 2
+    is_new = before is None or np.abs(edges - before) > strength / 2
     stands_still = np.abs(edges - later) < strength / 2
-    letters = np.where((strength > EDGE) & is_new & stands_still, strength, 0)
+    letters = np.where((strength > least.edge) & is_new & stands_still, strength, 0)
     height, width = (size // SQUARE for size in edges.shape)
     squares = letters[:height * SQUARE, :width * SQUARE].reshape(height, SQUARE, width, SQUARE)
-    return squares.mean((1, 3)) > NEW_LETTERS
+    return squares.mean((1, 3)) > least.letter
 
 
 def unexplained(squares: np.ndarray, known: list[Box]) -> list[Box]:

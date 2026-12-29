@@ -45,11 +45,15 @@ from common.system import fail, setup_console, write_file
 from cue_parts.cue_file import load, refuse_to_overwrite
 
 ALWAYS, SKIP = "always", "skip"             # marks in headings
+BETWEEN_TERMS = r"\s+/\s+|(?<=[^\x00-\x7f])/(?=[^\x00-\x7f])|／|、|;\s"
+OPENING, CLOSING = "(（[", ")）]"
+STAND_IN = r"[\ue000-\uf8ff]"                # takes the place of brackets while a cell is divided
 
 # When is a word of a text a form of the word looked for? (words in alphabets)
 SAME_BEGINNING = 0.65       # forms of a word share this part of the longer one ("Haus", "Häuser")…
 SHORTEST_BEGINNING = 3      # …and at least this many letters
 LONGEST_ENDING = 5          # letters that may follow the complete word (cases, particles)
+CHANGED_ENDING = (4, 3)     # where an equivalent is expected: letters shared at the beginning, others after them
 INDEXED = 2                 # words of a text can be looked up by this many first letters
 PREFIXING_SCRIPTS = ("Arab", "Hebr")        # articles and prepositions are written together with the word
 MARKS_MATTER = ("Deva", "Beng", "Taml", "Telu", "Thai")     # their vowels are combining marks
@@ -105,22 +109,44 @@ class Entry:
         return variants(self.cells[column]) if column is not None else []
 
 
+def _set_brackets_aside(text: str) -> tuple[str, dict[str, str]]:
+    """The text with one character in the place of every bracket, and what these characters stand for.
+    Brackets inside brackets belong to the outer ones."""
+    result, held, depth, start = "", {}, 0, 0
+    for place, character in enumerate(text):
+        if character in OPENING:
+            start = start if depth else place + 1
+            depth += 1
+        elif character in CLOSING and depth:
+            depth -= 1
+            if not depth:
+                stand_in = chr(0xE000 + len(held))
+                held[stand_in] = text[start:place]
+                result += stand_in
+        elif not depth:
+            result += character
+    return result + (text[start - 1:] if depth else ""), held           # one that is never closed is just text
+
+
 @functools.lru_cache(maxsize=None)
 def variants(cell: str) -> list[str]:
     """Single terms of a cell: "Council of Defence (COD) / the Council" -> all three. In brackets only an
-    abbreviation or, in scripts other than Latin, another spelling is a term; the rest is a remark."""
+    abbreviation or, in scripts other than Latin, another spelling is a term; the rest is a remark. Brackets
+    inside a word hold letters that may be missing: "colo(u)r" -> "color", "colour"."""
     found = []
-    between_terms = r"\s+/\s+|(?<=[^\x00-\x7f])/(?=[^\x00-\x7f])|／|、|;\s"
-    brackets = r"[(（\[]([^)）\]]*)[)）\]]"
-    for part in re.split(between_terms, re.sub(r"[*`]", "", cell)):
-        term = re.sub(brackets, " ", part)
-        script = main_script(term)
-        found.append(term)
-        for inside in re.findall(brackets, part):
-            is_abbreviation = re.fullmatch(r"\w{2,6}", inside) and inside.isupper()
-            is_other_spelling = script not in ("", "Latn") and main_script(inside) == script
-            if is_abbreviation or is_other_spelling:
-                found.append(inside)
+    text, held = _set_brackets_aside(re.sub(r"[*`]", "", cell))
+    for part in re.split(BETWEEN_TERMS, text):
+        inside_a_word = rf"(?<=\w){STAND_IN}(?=\w)"
+        terms = [re.sub(STAND_IN, " ", spelling) for spelling in (
+            re.sub(inside_a_word, "", part), re.sub(inside_a_word, lambda match: held[match[0]], part))]
+        script = main_script(terms[0])
+        found += terms
+        for stand_in in re.findall(STAND_IN, re.sub(inside_a_word, "", part)):
+            for inside in re.split(BETWEEN_TERMS, held[stand_in]):
+                is_abbreviation = re.fullmatch(r"\w{2,6}", inside) and inside.isupper()
+                is_other_spelling = script not in ("", "Latn") and main_script(inside) == script
+                if is_abbreviation or (is_other_spelling and len(inside.strip()) > 1):
+                    found.append(inside)
     clean = [" ".join(re.sub(r"[\"“”„«»「」『』《》]", "", term).split()).strip(" ',.") for term in found]
     return list(dict.fromkeys(term for term in clean if any(map(str.isalnum, term))))
 
@@ -205,8 +231,9 @@ def _split_words(text: str) -> tuple[str, ...]:
 
 def same_word(term: str, word: str, generous: bool = False) -> bool:
     """Whether a word of a text is the term or one of its inflected forms. `generous` also accepts short words
-    whose last letter changes ("era", "ery"). That is right when an equivalent is expected at this place, but
-    too much when a term is looked for ("casa" is not "caso")."""
+    whose last letter changes ("era", "ery"), and endings that change the word before them ("stopień",
+    "stopnia"). That is right when an equivalent is expected at this place, but too much when a term is looked
+    for ("casa" is not "caso")."""
     shared = len(os.path.commonprefix([term, word]))
     script = script_of(term[0])
     if term == word:
@@ -217,6 +244,9 @@ def same_word(term: str, word: str, generous: bool = False) -> bool:
     if script in PREFIXING_SCRIPTS and len(term) >= SHORTEST_BEGINNING and term in word:
         return True
     if generous and shared >= max(2, len(term) - 1) and len(word) <= len(term) + 2:
+        return True
+    beginning, ending = CHANGED_ENDING
+    if generous and shared >= beginning and max(len(term), len(word)) - shared <= ending:
         return True
     return shared >= max(SHORTEST_BEGINNING, SAME_BEGINNING * max(len(term), len(word)))
 
