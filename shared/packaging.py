@@ -31,6 +31,7 @@ MP4_SOUND = {"aac", "mp3", "ac3", "eac3", "alac"}       # what players of MP4 fi
 AAC_KBIT_PER_CHANNEL = 96                               # for sound that has to be converted
 SETTINGS_UNITS = {"h264": 7, "hevc": 33}                # units of a stream that hold settings of the decoder
 COVER_TYPES = {"png": "image/png", "mjpeg": "image/jpeg"}
+SOUND_LATE = 3.0                                        # seconds that sound may lie in the file behind its picture
 NAMES_OF_PROGRAMS = re.compile(r"handler|media|gpac|l-smash|mainconcept", re.I)      # not names of tracks
 
 
@@ -217,8 +218,9 @@ def covers(movie: Path) -> list[dict]:
             if stream.get("disposition", {}).get("attached_pic") and stream["codec_name"] in COVER_TYPES][:1]
 
 
-def mkv_arguments(movie: Path, fonts: list[Path], folder: Path, own_fonts: bool = True) -> list:
-    """Fonts and the cover as attachments: those of the film (unless `own_fonts` is off) and new ones."""
+def mkv_arguments(movie: Path, fonts: list[Path], folder: Path, own_fonts: bool = True, source: int = 0) -> list:
+    """Fonts and the cover as attachments: those of the film (unless `own_fonts` is off) and new ones.
+    `source` is the number of the input from which the fonts of the film are taken."""
     attached = streams(movie, "attachment") if own_fonts else []
     own = [stream.get("tags", {}).get("filename", "") for stream in attached]
     added = [(font, FONT_TYPES[font.suffix.lower()]) for font in fonts if font.name not in own]
@@ -228,7 +230,7 @@ def mkv_arguments(movie: Path, fonts: list[Path], folder: Path, own_fonts: bool 
         run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", movie, "-map", f"0:{stream['index']}",
              "-c", "copy", "-frames:v", "1", "-f", "image2", "-update", "1", cover])
         added.append((cover, kind))
-    arguments = ["-default_mode", "passthrough", *(["-map", "0:t?"] if own_fonts else []), "-c:t", "copy"]
+    arguments = ["-default_mode", "passthrough", *(["-map", f"{source}:t?"] if own_fonts else []), "-c:t", "copy"]
     for number, (file, kind) in enumerate(added, len(own)):
         arguments += ["-attach", file, f"-metadata:s:t:{number}", f"mimetype={kind}",
                       f"-metadata:s:t:{number}", f"filename={file.name}"]
@@ -263,29 +265,42 @@ def mp4_arguments(movie: Path) -> list:
 
 def write_film(movie: Path, sounds: list[Entry], texts: list[Entry], extras: Extras, target: Path,
                folder: Path) -> None:
-    """One pass of ffmpeg: the picture copied, tracks in order, names and switches set."""
-    video, files = video_info(movie), [movie]
+    """One pass of ffmpeg: the picture copied, tracks in order, names and switches set.
+
+    Subtitles and fonts of the film come from a second opening of the same file. Taken together with the
+    picture they make ffmpeg wait, because they have no packets for minutes, and it then writes the added
+    sound behind the whole picture. Such a file looks right, but players find no sound."""
+    video, inputs = video_info(movie), [(movie, "picture and sound")]
+
+    def input_number(path: Path, purpose: str) -> int:
+        if (path, purpose) not in inputs:
+            inputs.append((path, purpose))
+        return inputs.index((path, purpose))
+
     arguments = ["-map", f"0:{video.index}", "-c:v", "copy"]
-    for entry in sounds + texts:
-        if entry.path not in files:
-            files.append(entry.path)
-        arguments += ["-map", f"{files.index(entry.path)}:{entry.stream[2:]}"]
+    for entries, purpose in ((sounds, "picture and sound"), (texts, "subtitles and fonts")):
+        for entry in entries:
+            arguments += ["-map", f"{input_number(entry.path, purpose)}:{entry.stream[2:]}"]
     for number, entry in enumerate(sounds):
         arguments += sound_arguments(entry, number, target)
     if texts:
         arguments += ["-c:s", "mov_text" if is_mp4(target) else "copy"]
     arguments += names_and_switches(sounds, target) + names_and_switches(texts, target)
-    arguments += mp4_arguments(movie) if is_mp4(target) else mkv_arguments(
-        movie, extras.fonts, folder, extras.own_fonts)
+    if is_mp4(target):
+        arguments += mp4_arguments(movie)
+    else:
+        with_fonts = extras.own_fonts and bool(streams(movie, "attachment"))
+        source = input_number(movie, "subtitles and fonts") if with_fonts else 0
+        arguments += mkv_arguments(movie, extras.fonts, folder, with_fonts, source)
     chapters_from = 0
     if extras.chapters:
-        chapters_from = len(files)
-        files.append(write_file(folder / "chapters.txt", read_chapters(extras.chapters, video.duration)))
+        chapters = write_file(folder / "chapters.txt", read_chapters(extras.chapters, video.duration))
+        chapters_from = input_number(chapters, "chapters")
     arguments += ["-map_metadata", 0, "-map_chapters", chapters_from]
     if extras.title is not None:
         arguments += ["-metadata", f"title={extras.title}"]
-    inputs = [argument for file in files for argument in ("-i", file)]
-    run_ffmpeg([*inputs, *arguments, target], Progress("  copying", video.duration * float(video.fps)))
+    opened = [argument for file, _ in inputs for argument in ("-i", file)]
+    run_ffmpeg([*opened, *arguments, target], Progress("  copying", video.duration * float(video.fps)))
     if is_mp4(target):
         switch_off(target, keep_on=[entry.default for entry in texts])
 
@@ -328,7 +343,29 @@ def faults(target: Path, movie: Path, sounds: list[Entry], texts: list[Entry], f
                 found.append(f"{kind} track {number}: language {language} instead of {wanted}")
             if bool(track["disposition"]["default"]) != entry.default:
                 found.append(f"{kind} track {number} should start {'on' if entry.default else 'off'}")
-    return found + changed_texts(target, texts, folder)
+    return found + misplaced_sound(target) + changed_texts(target, texts, folder)
+
+
+def misplaced_sound(target: Path) -> list[str]:
+    """Sound has to lie in the file next to the picture it belongs to. A player reads the file from the
+    beginning and stays silent if the sound comes much later, although every packet is there."""
+    listing = run(["ffprobe", "-v", "error", "-show_entries", "packet=stream_index,codec_type,pts_time,pos",
+                   "-of", "csv=p=0", target]).stdout.decode()
+    packets = []
+    for line in listing.splitlines():
+        kind, number, seconds, place = (line.split(",") + ["", "", ""])[:4]
+        if kind in ("video", "audio") and place.isdigit() and seconds not in ("", "N/A"):
+            packets.append((int(place), kind, int(number), float(seconds)))
+    shown, late = 0.0, {}
+    for _, kind, number, seconds in sorted(packets):
+        if kind == "video":
+            shown = max(shown, seconds)
+        else:
+            late[number] = max(late.get(number, 0.0), shown - seconds)
+    tracks = [stream["index"] for stream in streams(target, "audio")]
+    return [f"audio track {tracks.index(number) + 1} lies in the file up to {seconds:.0f} s behind its picture, "
+            "so players would not find it" for number, seconds in sorted(late.items())
+            if seconds > SOUND_LATE and number in tracks]
 
 
 def show(result: Path, sounds: list[Entry], texts: list[Entry]) -> None:
