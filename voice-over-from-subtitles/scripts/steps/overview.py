@@ -58,9 +58,10 @@ def _seconds(sentence: Sentence, rate: float) -> float:
 
 def _scene_row(take: Take, script: Script, is_missing: bool) -> str:
     scene = take.scene
-    end = script.subtitles[scene.sentences[-1].last - 1].end
-    return (f"  {scene.name:<6} {clock(scene.sentences[0].cue):>8}-{clock(end):<8}"
-            f"{counted(len(scene.sentences), 'sentence'):>13} {len(take.text):>6} characters  "
+    own = [sentence for sentence in scene.sentences if not sentence.muted] or scene.sentences
+    end = script.subtitles[own[-1].last - 1].end
+    return (f"  {scene.name:<6} {clock(own[0].cue):>8}-{clock(end):<8}"
+            f"{counted(len(own), 'sentence'):>13} {len(take.text):>6} characters  "
             f"{'to record' if is_missing else 'recorded':<10} {scene.about}").rstrip()
 
 
@@ -72,8 +73,13 @@ def _show_advice(project: Project, script: Script, rate: float) -> None:
     tags = [tag[1:-1].strip() for sentence in script.sentences for tag in TAG.findall(sentence.text)]
     if tags and not understands_tags(project.settings.model):
         print(f"This model does not understand tone tags: {counted(len(tags), 'tag')} in brackets left out")
-    elif unusual := sorted(set(tags) - DEPENDABLE_TAGS):
-        print(f"Unusual tone tags, better tried in one scene first: {', '.join(unusual)}")
+    else:
+        if unusual := sorted(set(tags) - DEPENDABLE_TAGS):
+            print(f"Unusual tone tags, better tried in one scene first: {', '.join(unusual)}")
+        starts = {scene.name: scene.sentences[0] for scene in script.scenes}
+        if risky := [name for name, first in starts.items() if TAG.match(first.text) and not first.muted]:
+            print(f"Scenes that begin with a tone tag, so their first word may be misread; better give the "
+                  f"first tag to the second sentence: {', '.join(risky)}")
     if hard := [s for s in script.sentences if HARD_TO_SAY.search(spoken(s.text))]:
         print("Digits or symbols, better written as they are said:")
         print("\n".join(f"  {label(sentence)}" for sentence in hard))

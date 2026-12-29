@@ -1,8 +1,9 @@
 """script.py -- reading script.txt, the text of the voice-over.
 
   == S05 {voice=anna} at the station       a scene: one recording; in braces, optionally, its own settings
-  50-51 | [calm] So you want to join us?   subtitle lines | what the voice says; [tone] where the mood changes
-  +52 | Think it over.                     "+": the same person goes on, without a pause in the recording
+  50-51 | So you want to join us?          subtitle lines | what the voice says
+  +52 | [calm] Think it over.              "+": the same person goes on, without a pause in the recording; [tone]
+                                           where the mood changes
   53@217.5 | Join... you?                  "@": own start time (217.5 or 3:37.5) instead of that of line 53
   - 54 | shout                             a line the voice does not read, and why
   x 55 | What is going on?                 stays in the recording but not in the film, see below
@@ -14,6 +15,7 @@ old scene stays the same, so its recording is still valid.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -37,6 +39,7 @@ SCENE = re.compile(r"^==\s*(?P<name>[^\s{}=]+)\s*(?:\{(?P<options>[^{}]*)\})?\s*
 SENTENCE = re.compile(rf"^(?P<x>x\s+)?(?P<plus>\+)?\s*{LINES}(?:@\s*(?P<time>[\d:.]+))?\s*\|\s*(?P<text>.+)$")
 UNREAD = re.compile(rf"^-\s*{LINES}(?:\|\s*(?P<reason>.*))?$")
 LONG_AGO = -60.0                                                # before the film: nobody has spoken yet
+ON_PICTURE = ("title", "card", "sign", "name")                  # kinds of cues that are texts on the picture
 
 
 @dataclass
@@ -50,6 +53,7 @@ class Sentence:
     quiet_since: float              # when the previous subtitle ends
     goes_on: bool = False           # "+"
     muted: bool = False             # "x"
+    vanishes: float | None = None   # when the text on the picture that is read here disappears [s]
 
     @property
     def lines(self) -> str:
@@ -121,16 +125,26 @@ def _options(text: str | None) -> dict[str, str]:
     return {name.strip(): value.strip() for name, _, value in pairs}
 
 
-def _sentence(match: re.Match, subtitles: list[Subtitle], respell) -> Sentence | None:
+def _texts_on_picture(project: Project) -> set[int]:
+    """Numbers of the lines that are titles, cards and signs, as far as cues.json is known."""
+    if not project.cues or not project.cues.is_file():
+        return set()
+    cues = json.loads(project.cues.read_text(encoding="utf-8"))["cues"]
+    return {cue["n"] for cue in cues if cue["kind"] in ON_PICTURE}
+
+
+def _sentence(match: re.Match, subtitles: list[Subtitle], respell, on_picture: set[int]) -> Sentence | None:
     """A row with a sentence; None if it has no words or names lines the subtitles do not have."""
     first, last = int(match["first"]), int(match["last"] or match["first"])
     written = match["text"].strip()
     if not 1 <= first <= last <= len(subtitles) or not tokens(written):
         return None
+    is_shown = on_picture.issuperset(range(first, last + 1))
     return Sentence(first, last, written, respell(written),
                     cue=parse_time(match["time"]) if match["time"] else subtitles[first - 1].start,
                     quiet_since=subtitles[first - 2].end if first > 1 else LONG_AGO,
-                    goes_on=bool(match["plus"]), muted=bool(match["x"]))
+                    goes_on=bool(match["plus"]), muted=bool(match["x"]),
+                    vanishes=subtitles[last - 1].end if is_shown else None)
 
 
 def read_script(project: Project) -> Script:
@@ -138,7 +152,7 @@ def read_script(project: Project) -> Script:
     if not project.script_file.is_file():
         fail(f"No script: {project.script_file}\nCreate it with: {command('new', project.folder)} ...")
     subtitles = read_subtitles(project.need(project.subtitles, "subtitles"))
-    respell = _respelling(project.settings.pronunciation)
+    respell, on_picture = _respelling(project.settings.pronunciation), _texts_on_picture(project)
     script, mistakes = Script(subtitles, [], {}), []
     for number, row in enumerate(project.script_file.read_text(encoding="utf-8-sig").splitlines(), 1):
         row = row.strip()
@@ -150,7 +164,7 @@ def read_script(project: Project) -> Script:
             for line in range(int(match["first"]), int(match["last"] or match["first"]) + 1):
                 script.unread[line] = match["reason"] or ""
         elif script.scenes and (match := SENTENCE.match(row)) and (
-                sentence := _sentence(match, subtitles, respell)):
+                sentence := _sentence(match, subtitles, respell, on_picture)):
             script.scenes[-1].sentences.append(sentence)
         else:
             mistakes.append(f"  row {number}: {row[:80]}")

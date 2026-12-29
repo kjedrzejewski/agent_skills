@@ -6,8 +6,8 @@ Contents: [Format](#format) · [How to rewrite](#how-to-rewrite) · [What stays 
 
 ```
 == S05 Aya asks about the letter            a scene: one recording; name and short description
-52-53 | [calm] Warum gerade ich?            subtitle lines | text to be spoken; [tone] where the mood changes
-+54 | Ich kann doch gar nichts.             "+": the same person goes on, without a pause
+52-53 | Warum gerade ich?                   subtitle lines | text to be spoken
++54 | [worried] Ich kann doch gar nichts.   "+": the same person goes on, without a pause; [tone] where the mood changes
 61@217.5 | Bitte … bleib.                   "@": its own time instead of the start of the subtitle
 - 69 | a cry                                subtitle lines without a voice, with the reason
 x 70 | Ihr gehört zu uns?                   stays in the recording of the scene, but not in the film (a misread sentence)
@@ -26,7 +26,8 @@ The viewer can have the complete translation in the subtitles, and the voice has
 2. **Spoken language.** Simple word order, verbs instead of nouns, forms people really say. Read it aloud, at least in your head.
 3. **Length.** As a rule of thumb, the characters available are the seconds until the next person speaks × the speaking rate of the language (about 14 per second in most European languages, 4–5 in Chinese, 7 in Japanese). If silence follows, the voice may run into it.
 4. **Shorten the meaning, not the words.** Drop what the picture shows, repetitions, fillers. Keep what the next line answers to, and every threat, joke, number and negation.
-5. **Stay faithful.** Who did what, to whom, and whether it is a question must survive the shortening.
+5. **Stay faithful.** Who did what, to whom, on what condition, and whether it is a question must survive the shortening.
+6. **It works both ways.** If the spoken version turns out more natural or more exact than the subtitle, correct the subtitle too.
 
 Example, 2.4 seconds until the next speaker:
 
@@ -43,13 +44,13 @@ Lines after `- `, with a reason:
 - signs and screens under a conversation; captions of places already introduced,
 - anything the original says clearly enough by itself ("No!", laughter).
 
-Do not drop sentences that carry information. The voice does read, briefly: titles and chapters, narration cards, times and places that matter ("Twenty minutes earlier"), the first appearance of an important caption.
+Do not drop sentences that carry information. The voice does read, briefly: titles and chapters, narration cards, times and places that matter ("Twenty minutes earlier"), the first appearance of an important caption. Such a sentence should end before its text leaves the picture; `check` and `fit` name those that do not, if `new` was given `--cues`.
 
 ## Tone
 
 `[calm]`, `[worried]`, `[angry]`, `[whispers]`… before the text, only for models that understand such tags. A tag lasts until the next one.
 
-- One tag at the start of a scene and one at each clear change of mood. Rather mild than strong.
+- A tag at each clear change of mood, the first one no earlier than at the second sentence of a scene (the reason is below). Rather mild than strong.
 - No sounds: laughter, sighs and gasps come from the original.
 - `whispers` only when the whole scene is whispered: it is much quieter than the rest.
 - Dependable tags: *calm, gently, warmly, cheerful, amused, excited, curious, surprised, proud, solemn, relieved* · *worried, nervous, cautiously, sad, tired, weakly, bored, in pain, fearful, pleading, apologetic, desperate, frustrated* · *angry, urgent, determined, commanding, shouting, coldly, menacing, sarcastic, mockingly* · *whispers*. Any other word may do nothing or be read aloud, so `check` names it.
@@ -60,7 +61,7 @@ Do not drop sentences that carry information. The voice does read, briefly: titl
 - Write numbers, dates and times in words, the way they are to be read. No symbols, quotation marks or brackets.
 - Abbreviations: as they are read. If a letter-by-letter reading goes wrong, spell it out.
 - A foreign name that is misread can get a phonetic spelling in the settings (`"pronunciation"`), without touching the subtitles. First try the normal spelling: good models often know it.
-- **The first words of a scene** are the riskiest. Straight after a tone tag a word may be read with a foreign accent or lose its first sound. Start with a word that cannot be mistaken for a foreign one, or without a tag.
+- **The first words of a scene** are the riskiest, and so is the word straight after a tone tag: it may be read with a foreign accent or lose its first sound. So begin a scene without a tag, with a word that cannot be mistaken for a foreign one. `check` names scenes that begin with a tag.
 - The same goes for words spelled as in English that mean something else in the target language.
 
 ## Scenes

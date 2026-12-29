@@ -33,6 +33,7 @@ def new(options: argparse.Namespace) -> int:
     project = Project(folder, Settings(
         video=relative_to(folder, video) if video else "", track=options.track or "0:a:0",
         subtitles=relative_to(folder, subtitles), language=lang.code, model=options.model or MODEL,
+        cues=relative_to(folder, options.cues) if options.cues else "",
         voice=options.voice or next(iter(VOICES)), voices=VOICES, voice_settings=VOICE_SETTINGS))
     if video:
         original_track(project)                             # stops here if there is no such track

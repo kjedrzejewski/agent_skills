@@ -61,6 +61,7 @@ class Clip:
     tempo: float = 1.0
     early: float = 0.0                  # how much sooner than usual it starts
     pushed: bool = False                # it has to wait for the end of the sentence before it
+    loudness: float | None = None       # of its speech, without the silences [dB]
 
     @property
     def end(self) -> float:
@@ -75,6 +76,11 @@ class Clip:
         """When a moment of the clip is heard in the film: with changed pauses, at its tempo."""
         moved = sum(pause.now - pause.length for pause in self.pauses if moment >= pause.divide)
         return min(self.end, max(self.start, self.start + (moment + moved) / self.tempo))
+
+    def silences(self, shortest: float) -> list[tuple[float, float]]:
+        """When the voice is silent inside the sentence, in the film."""
+        found = [(self.in_film(pause.at), self.in_film(pause.at + pause.length)) for pause in self.pauses]
+        return [(start, end) for start, end in found if end - start >= shortest]
 
     def said_before(self, pause: Pause) -> list[str]:
         return [word for word, start, _ in self.words if start < pause.middle]
@@ -92,7 +98,8 @@ def cut_recording(take: Take, recording: dict, sound: np.ndarray, subtitles: lis
     borders = _borders(sound, parts)
     clips = []
     for sentence, said, begin, end in zip(sentences, parts, borders, borders[1:]):
-        loud = np.flatnonzero(levels(sound[begin:end]) > limit)
+        level = levels(sound[begin:end])
+        loud = np.flatnonzero(level > limit)
         if not len(loud):
             fail(f"{take.name}: nothing is heard where this sentence should be: {label(sentence)}\n"
                  f"Listen to recordings/{recording['sound']}; delete it to have it recorded again.")
@@ -101,7 +108,8 @@ def cut_recording(take: Take, recording: dict, sound: np.ndarray, subtitles: lis
         end = min(end, last_sound + KEEP_AFTER * FRAME)
         offset = begin / RATE
         clip = Clip(sentence, (end - begin) / RATE, take.name, recording["sound"], (offset, end / RATE),
-                    [[word, a - offset, b - offset] for word, a, b in said])
+                    [[word, a - offset, b - offset] for word, a, b in said],
+                    loudness=float(10 * np.log10((level[loud] ** 2).mean())))
         clip.pauses = _pauses(sound[begin:end], limit, timing)
         _link_pauses(clip, subtitles, timing)
         _fit_words_to_sound(clip, first_sound / RATE - offset, last_sound / RATE - offset)

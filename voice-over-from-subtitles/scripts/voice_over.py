@@ -85,6 +85,12 @@ def arguments() -> argparse.Namespace:
                        help="subtitles to add: a file, or \"file=…; lang=de; title=…; default\"; one marked "
                        "\"default\" is shown when the film starts")
     embed.add_argument("--no-subtitles", action="store_true", help="leave out the subtitles the film has")
+    embed.add_argument("--font", type=Path, action="append", default=[], metavar="FILE",
+                       help="attach a font for styled subtitles (MKV only)")
+    embed.add_argument("--title", help="title of the film")
+    embed.add_argument("--voice-title", metavar="TEXT", help="name of the voice-over track in the player")
+    embed.add_argument("--describe", action="append", default=[], metavar="TRACK",
+                       help="another language or title for a track the film has: \"0:a:0; lang=ja; title=…\"")
     embed.add_argument("--overwrite", action="store_true", help="replace an existing result")
 
     words = step("words", "what the voice says at a given moment")
@@ -115,7 +121,7 @@ def main() -> int:
     if options.step == "record":
         return recording.record(project, script, options.only, options.yes)
     if options.step == "listen" and options.accept:
-        return listening.accept(project, options.accept)
+        return listening.accept(project, script, options.accept)
     if options.step == "listen":
         return listening.listen(project, script, options.only, options.model, options.again)
     if options.step == "fit":
@@ -123,8 +129,7 @@ def main() -> int:
 
     plan = fitting.current_plan(project, script)
     if options.step == "embed":
-        return embedding.embed(project, plan, options.output, options.subtitles, not options.no_subtitles,
-                               options.overwrite)
+        return embedding.embed(project, plan, options)
     mixing.remember_levels(project, options.duck, options.level)
     return mixing.mix(project, plan, options.output, options.overwrite)
 

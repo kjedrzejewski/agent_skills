@@ -38,7 +38,8 @@ Heard = list[tuple[str, float, float]]          # words with their times [s]; a 
 def compare(sentences: list[Sentence], heard: str) -> list[tuple[int, str, str]]:
     """Differences between the script and what was heard: (number of the sentence, written, heard). Compared
     by words, in scripts without spaces by characters. Spaces and apostrophes do not count: "sea side" is
-    "seaside"."""
+    "seaside". Recognition sometimes loses half a minute at once; then every sentence in it is reported,
+    because nobody has heard any of them yet."""
     def comparable(text: str) -> list[str]:
         return words(re.sub("['’]", "", text))
 
@@ -48,10 +49,14 @@ def compare(sentences: list[Sentence], heard: str) -> list[tuple[int, str, str]]
     differences = []
     matcher = SequenceMatcher(None, [word for word, _ in written], found, autojunk=False)
     for kind, a0, a1, b0, b1 in matcher.get_opcodes():
-        expected, instead = [word for word, _ in written[a0:a1]], found[b0:b1]
-        if kind != "equal" and "".join(expected) != "".join(instead):
-            number = written[min(a0, len(written) - 1)][1]
-            differences.append((number, _phrase(expected), _phrase(instead)))
+        expected, instead = written[a0:a1], found[b0:b1]
+        if kind == "equal" or "".join(word for word, _ in expected) == "".join(instead):
+            continue
+        touched = dict.fromkeys(number for _, number in expected) or [written[min(a0, len(written) - 1)][1]]
+        for number in touched:
+            own = [word for word, sentence in expected if sentence == number]
+            differences.append((number, _phrase(own), _phrase(instead)))
+            instead = []                                        # what was heard counts for the first one only
     return differences
 
 
@@ -70,11 +75,12 @@ def _text(heard: Heard) -> str:
 
 # ---------------------------------------------------------------- the step
 
-def accept(project: Project, lines: str) -> int:
+def accept(project: Project, script: Script, lines: str) -> int:
     """What was heard differently in the sentences with these numbers ("12,30-31") is right after all, for
-    example because a name is only spelled in another way. The decision is remembered."""
+    example because a name is only spelled in another way. The decision is remembered. It does not touch a
+    muted sentence with the same number: that one was wrong."""
     results, wanted = read_results(project), {part.strip().lstrip("#") for part in lines.split(",")}
-    found = [item for scene in results.values() for item in scene["differences"]
+    found = [item for scene in script.scenes for item in open_differences(results, scene)
              if item["verdict"] == "different" and item["sentence"].split()[0].lstrip("#") in wanted]
     if not found:
         fail(f"Nothing was heard differently in the sentences {lines}. Name them as `listen` shows them.", 2)
@@ -105,7 +111,8 @@ def listen(project: Project, script: Script, only: str, model: str, again: bool)
     if places:
         print("\nListen to these places before changing anything: recognition is often wrong about names.\n"
               "To repair a sentence without recording its scene again, put \"x\" before the row and write\n"
-              "it in other words as a short scene of its own, like \"== S04a\"; then record and listen.\n"
+              "it in other words as a short scene of its own, like \"== S04a\"; begin that scene with a\n"
+              "neighbouring sentence, also muted, as a run-up. Then record and listen.\n"
               "What is right after all: listen ... --accept 12,30-31")
     return 0
 

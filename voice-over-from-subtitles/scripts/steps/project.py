@@ -68,6 +68,7 @@ class Settings:
     video: str = setting("", "the film, needed from the step fit on; paths are relative to this folder")
     track: str = setting("0:a:0", "its original soundtrack, counted as in ffmpeg: 0:a:0 is the first one")
     subtitles: str = setting("", "subtitles in the language of the voice; script.txt uses their numbers")
+    cues: str = setting("", "cues.json, which says what is a text on the picture; may be left out")
     language: str = setting("", "language of the voice")
     model: str = setting("", "speech model of ElevenLabs; a scene can have its own: {model=...}")
     voice: str = setting("", "voice of all scenes that do not have their own: {voice=...}")
@@ -117,6 +118,7 @@ class Project:
         self.language = language(settings.language)
         self.video = self._path(settings.video)
         self.subtitles = self._path(settings.subtitles)
+        self.cues = self._path(settings.cues) if settings.cues else None
         self.settings_file = folder / SETTINGS_FILE
         self.script_file = folder / "script.txt"
         self.recordings = folder / "recordings"

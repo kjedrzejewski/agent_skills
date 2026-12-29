@@ -21,7 +21,7 @@ from pathlib import Path
 from common.media import streams
 from common.requirements import module_state
 from common.sample import make_scene, voices
-from common.subtitles import Subtitle, write_srt
+from common.subtitles import Subtitle, read_subtitles, write_srt
 from common.system import rerun_with, setup_console
 from common.trial import Trial, expect
 
@@ -30,6 +30,15 @@ FRENCH = ["Bonsoir. C'est bien le phare ?", "Ça l'était, autrefois. Entrez, il
           "A-t-il laissé une lettre ?", "Pas de lettre. Seulement cette clé."]
 LONGEST_DELAY = 1.6                     # [s]; the stand-in speaks more slowly than a real service
 PROJECT = "scene.voice"
+REPAIRED = """\
+== S01
+1 | [calm] Bonsoir. C'est bien le phare ? Je le cherche depuis ce matin, et maintenant il fait presque nuit.
+x 2 | Ça l'était, autrefois.
+3-6 | Je cherche le capitaine Morris.
+== S01a the second line again
+x 1 | [calm] Bonsoir.
+2 | Entrez, il pleut.
+"""
 
 
 def make_files(folder: Path) -> None:
@@ -74,6 +83,43 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
         expect(delay <= LONGEST_DELAY, f"a sentence is {delay:.1f} s late")
         return f"{len(plan)} sentences, latest {delay:.1f} s after the actor"
 
+    def repair() -> str:
+        """A title read for too long, a scene that begins with a tag, a muted sentence and its repair."""
+        lines = read_subtitles(folder / "scene.fr.srt")
+        cues = [{"n": s.number, "start": s.start, "end": s.end, "text": s.text,
+                 "kind": "title" if s.number == 1 else "dialogue"} for s in lines]
+        (folder / "cues.json").write_text(json.dumps({"cues": cues}), encoding="utf-8")
+        trial.tool("voice_over.py", "new", "repair.voice", "--subtitles", "scene.fr.srt", "--video", "scene.mp4",
+                   "--cues", "cues.json", "--overwrite")
+        (folder / "repair.voice/script.txt").write_text(REPAIRED, encoding="utf-8")
+        output = trial.tool("voice_over.py", "check", "repair.voice")
+        expect("text has left the picture: 1 (#1 " in output, "a title that is read for too long was not named")
+        expect("second sentence: S01\n" in output + "\n", "the wrong scenes are said to begin with a tone tag")
+        heard = {name: {"differences": [{"sentence": "#2 at 0:04.0", "text": text, "written": "a", "heard": "b",
+                                         "verdict": "different"}]}
+                 for name, text in (("S01", "Ça l'était, autrefois."), ("S01a", "Entrez, il pleut."))}
+        listened = folder / "repair.voice/listening.json"
+        listened.write_text(json.dumps(heard), encoding="utf-8")
+        trial.tool("voice_over.py", "listen", "repair.voice", "--accept", "2")
+        verdicts = [scene["differences"][0]["verdict"] for scene in json.loads(listened.read_text("utf-8")).values()]
+        expect(verdicts == ["different", "accepted"], "the muted sentence was accepted together with its repair")
+        return "too long titles, risky beginnings, muted sentences"
+
+    def judge() -> str:
+        """Every sentence that recognition has lost is reported, and the original returns in a long pause."""
+        from steps.listening import compare
+        from steps.mixing import Mixing, duck_curve
+        from steps.script import Sentence
+        said = [Sentence(number, number, text, text, 0.0, 0.0) for number, text in enumerate(FRENCH, 1)]
+        lost = compare(said, f"{FRENCH[0]} {FRENCH[-1]}")
+        expect([number for number, _, _ in lost] == [1, 2, 3, 4], f"lost sentences reported: {lost}")
+        curve, stretches = duck_curve({"film_length": 12, "sentences": [
+            {"start": 1.0, "end": 10.0, "silent": [[3.0, 3.6], [5.0, 8.0]]}]}, Mixing())
+        spoken, short, long = (curve[round(moment * len(curve) / 13)] for moment in (2.0, 3.3, 6.5))
+        expect(stretches == 2 and spoken < 0.3 and short < 0.3 and long > 0.9,
+               f"the original has the levels {spoken:.2f}, {short:.2f}, {long:.2f}")
+        return "nothing lost goes unnoticed; the original returns in long pauses"
+
     def embed() -> str:
         trial.tool("voice_over.py", "embed", PROJECT, "-o", "result.mkv", "--overwrite")
         tracks = streams(folder / "result.mkv", "audio")
@@ -86,6 +132,8 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
     trial.step("recording", record)
     trial.step("listening to the recording", lambda: trial.tool("voice_over.py", "listen", PROJECT) and None,
                missing=no_speech)
+    trial.step("checking a repaired script", repair)
+    trial.step("lost sentences, long pauses", judge)
     trial.step("fitting to the original", fit)
     trial.step("mixing", lambda: trial.tool("voice_over.py", "mix", PROJECT) and None)
     trial.step("putting it into the film", embed)

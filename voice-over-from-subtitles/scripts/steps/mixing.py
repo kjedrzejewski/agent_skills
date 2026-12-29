@@ -118,8 +118,8 @@ def write_voice(project: Project, plan: dict) -> None:
 def duck_curve(plan: dict, mixing: Mixing) -> tuple[np.ndarray, int]:
     """Factor for the original at every moment (CURVE_RATE per second), and how many times it gets quieter."""
     spans: list[list[float]] = []                               # stretches in which the original stays quiet
-    for sentence in plan["sentences"]:
-        start, end = sentence["start"] - MARGIN, sentence["end"] + MARGIN
+    for begins, ends in (stretch for sentence in plan["sentences"] for stretch in _spoken(sentence)):
+        start, end = begins - MARGIN, ends + MARGIN
         if spans and start - spans[-1][1] < mixing.hold:
             spans[-1][1] = end
         else:
@@ -135,6 +135,15 @@ def duck_curve(plan: dict, mixing: Mixing) -> tuple[np.ndarray, int]:
         shape = np.minimum(0.5 - 0.5 * np.cos(np.pi * down), 0.5 + 0.5 * np.cos(np.pi * up))
         depth[first:last] = np.maximum(depth[first:last], shape)
     return 10 ** (mixing.duck * depth / 20), len(spans)
+
+
+def _spoken(sentence: dict) -> Iterator[tuple[float, float]]:
+    """Beginning and end of a sentence, or of its parts where the voice waits for the person on screen."""
+    begin = sentence["start"]
+    for start, end in sentence.get("silent", []):
+        yield begin, start
+        begin = end
+    yield begin, sentence["end"]
 
 
 def loudness(file: Path, track: str) -> float:

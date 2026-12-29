@@ -70,8 +70,8 @@ The folder `movie.voice/` keeps everything: settings (`voice_over.json`), the sc
 
 ```
 == S05 Aya asks about the letter
-52-53 | [calm] Warum gerade ich?
-+54 | Ich kann doch gar nichts.
+52-53 | Warum gerade ich?
++54 | [worried] Ich kann doch gar nichts.
 - 69 | a cry, stays in the original
 ```
 
@@ -109,7 +109,7 @@ python3 scripts/voice_over.py embed movie.voice -o movie.voice-over.mkv \
 
 MKV or MP4? MP4 if the film is one and the subtitles are plain, MKV for styled subtitles. If there is only one complete subtitle file, add it without `default`: it is there when wanted, and the voice does the talking.
 
-Watch at least three places in a player: the beginning, the densest dialogue and a quiet scene. If you cannot hear or watch, say so in the final report, and name the numbers that were checked instead: delays, overlaps, loudness, differences found by `listen`. Then tell the user what the recording cost, what was left without a voice, and which sentences start noticeably late.
+Watch at least three places in a player: the beginning, the densest dialogue and a quiet scene. `check_playback.py` of `working-with-video-files` lets VLC play the finished file and says whether sound and subtitles really come. If you cannot hear or watch, say so in the final report, and name the numbers that were checked instead: delays, overlaps, loudness, differences found by `listen`. Then tell the user what the recording cost, what was left without a voice, and which sentences start noticeably late.
 
 ## Working with helper agents
 

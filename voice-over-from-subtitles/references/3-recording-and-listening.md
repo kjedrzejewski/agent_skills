@@ -28,7 +28,7 @@ Speech recognition listens to every recording and shows words that differ from t
 | a word from the previous sentence repeated | real |
 | a word replaced by a similar one in the middle | listen to it; both happen |
 
-The tool lets speech recognition hear a doubtful sentence a second time on its own. What was right then is only listed briefly; what stays different both times is worth your attention. If you cannot listen yourself, judge by the pronunciation in that language: a name spelled another way but spoken the same is right, another word is not. Name the places that stay doubtful, with their times, in the final report.
+The tool lets speech recognition hear every doubtful sentence a second time on its own, also when the first pass has lost half a minute at once. What was right then is only listed briefly; what stays different both times is worth your attention. If you cannot listen yourself, judge by the pronunciation in that language: a name spelled another way but spoken the same is right, another word is not. Name the places that stay doubtful, with their times, in the final report.
 
 `listen movie.voice --accept 12,30-31` notes that these sentences are right after all, so nobody has to judge them again.
 
@@ -51,16 +51,17 @@ The name belongs to this text, this voice and these settings. After a change in 
 Changing one sentence means recording the whole scene again. Often there is a cheaper way:
 
 1. Mark the bad sentence with `x` at the start of its row. It stays in the recording but does not enter the film. The text of the scene does not change, so nothing is recorded or paid.
-2. If the sentence is needed, write it again, worded differently, in a short scene right after this one, with the same line numbers:
+2. If the sentence is needed, write it again, worded differently, in a short scene right after this one, with the same line numbers. **Begin the short scene with a neighbouring sentence, muted as well**: it takes the risk of the first words and sets the tone.
 
 ```
 == S08 the station
 x 81 | Jetzt gehen wir los.
 82-83 | Der Zug wartet nicht.
 == S08a the station, repaired
+x 82-83 | Der Zug wartet nicht.
 81 | Also los, gehen wir!
 ```
 
-A short scene costs a few dozen characters instead of several hundred. Give it one or two sentences, so the voice sounds the same as around it.
+A short scene costs a few dozen characters instead of several hundred. Rewording works better than recording the same text again: a voice tends to repeat its mistake.
 
-Rewording works better than recording the same text again: a voice tends to repeat its mistake.
+In a short scene a shout often comes out louder than in the long one. `fit` names repaired sentences that differ in loudness from those around them; if one sticks out, record it with a milder tag.

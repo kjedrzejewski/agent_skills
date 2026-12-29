@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict
 from statistics import median
@@ -29,8 +30,13 @@ from .script import LONG_AGO, Script, Sentence, label, spoken, tokens
 from .sound import samples
 
 WORTH_A_CUT = 0.005         # [s] smaller changes of a pause are not made
+WORTH_KNOWING = 0.5         # [s] shorter silences inside a sentence do not go into the plan
 MOST_SHOWN = 40             # late sentences in the report; the first repairs change the list anyway
 ENOUGH_SPEECH = 10          # [s] of recordings that show the pace of the voice
+TOO_LONG_SHOWN = 0.3        # [s] a voice may go on after the text on the picture has gone
+FEW_SENTENCES = 3           # a scene of this size is usually a repair...
+AROUND = 2                  # ...and is compared with so many sentences before and after it
+STANDS_OUT = 2.5            # [dB] within one recording neighbours hardly ever differ so much
 
 
 # ---------------------------------------------------------------- placing
@@ -155,6 +161,12 @@ def report(clips: list[Clip], timing: Timing, rate: float) -> None:
         print(f"  pauses shortened: {len(shorter)}, together by {-sum(shorter):.1f} s")
     if longer := [f"{lines} by {change:.1f} s" for lines, change in changes if change > 0.02]:
         print(f"  pauses stretched to wait for the speaker: {len(longer)} ({_some(longer)})")
+    if outlasting := [f"{clip.sentence.lines} by {clip.end - clip.sentence.vanishes:.1f} s" for clip in clips
+                      if clip.sentence.vanishes and clip.end > clip.sentence.vanishes + TOO_LONG_SHOWN]:
+        print(f"  still read when the text has left the picture: {len(outlasting)} ({_some(outlasting)})")
+    if loud := [f"{clip.sentence.lines} {difference:+.1f} dB" for clip, difference in _standing_out(clips)]:
+        print(f"  another loudness than the sentences around it, which belong to another recording: "
+              f"{len(loud)} ({_some(loud)})")
     if late := [clip for clip in clips if clip.delay > timing.late + 0.25]:
         print(f"  TOO LATE: {counted(len(late), 'sentence')}. Shorten their text or the text before them:")
         for clip in late[:MOST_SHOWN]:
@@ -163,6 +175,21 @@ def report(clips: list[Clip], timing: Timing, rate: float) -> None:
                   f"{label(clip.sentence)}")
         if len(late) > MOST_SHOWN:
             print(f"    and {len(late) - MOST_SHOWN} more")
+
+
+def _standing_out(clips: list[Clip]) -> list[tuple[Clip, float]]:
+    """Sentences of very short scenes that are louder or quieter than what is heard around them [dB]. Within
+    one recording the voice keeps its level, but a repaired sentence is a new recording."""
+    sizes = Counter(clip.scene for clip in clips)
+    found = []
+    for number, clip in enumerate(clips):
+        near = [*clips[max(0, number - AROUND):number], *clips[number + 1:number + 1 + AROUND]]
+        others = [other.loudness for other in near if other.scene != clip.scene and other.loudness is not None]
+        if clip.loudness is not None and others and sizes[clip.scene] <= FEW_SENTENCES:
+            difference = clip.loudness - median(others)
+            if abs(difference) >= STANDS_OUT:
+                found.append((clip, difference))
+    return found
 
 
 def _some(items: Iterable[str], most: int = 12) -> str:
@@ -250,8 +277,9 @@ def _write_plan(project: Project, script: Script, clips: list[Clip], film_length
                  "tempo": round(clip.tempo, 4)}
         pauses = [[round(pause.middle, 5), round(pause.now - pause.length, 5)]
                   for pause in clip.pauses if pause.now != pause.length]
+        silent = [[round(start, 3), round(end, 3)] for start, end in clip.silences(WORTH_KNOWING)]
         plan.append({**place, "delay": round(clip.delay, 3), "recording": clip.recording,
-                     "cut": [round(moment, 5) for moment in clip.cut], "pauses": pauses,
+                     "cut": [round(moment, 5) for moment in clip.cut], "pauses": pauses, "silent": silent,
                      "text": clip.sentence.text})
         words.append({**place, "text": spoken(clip.sentence.text),
                       "words": [[word, round(clip.in_film(a), 3), round(clip.in_film(b), 3)]

@@ -20,13 +20,12 @@ from common.subtitles import Subtitle, plain_text
 from common.system import fail
 
 from .project import counted
-from .script import TAG, spoken, tokens
+from .script import ON_PICTURE, TAG, spoken, tokens
 
 SENTENCE_END = re.compile(r"[.!?…。！？｡؟۔।]['\"”»›」』）)]*$")
 BRACKETED = re.compile(r"^[(（【].*[)）】]$", re.S)              # (door slams)
 MUSIC = re.compile(r"^[♪♫#]|[♪♫]$")
 DASH = re.compile(r"^[-–—‐]\s*", re.M)                      # "- Where?\n- Here.": two people in one subtitle
-ON_PICTURE = ("title", "card", "sign", "name")                  # kinds of cues that are texts on the picture
 
 PUNCTUATED = 0.3        # share of lines with a full stop that shows whether the subtitles use them at all
 JOIN_GAP = 2.0          # [s] lines farther apart never belong to one sentence
@@ -37,8 +36,9 @@ TOO_LONG = 70.0         # [s] of speech: one bad word means recording all of it 
 
 LEGEND = """\
 # == S01 {{voice=...}} about    a scene = one recording, 30 to 100 s of speech, divided in a natural pause
-# 12-13 | [calm] text         subtitle lines | what the voice says; [tone] only where the mood changes
-# +14 | text                  the same person goes on, without a pause in the recording
+# 12-13 | text                subtitle lines | what the voice says
+# +14 | [calm] text           the same person goes on, without a pause in the recording; [tone] only where the
+#                             mood changes, and not at the beginning of a scene
 # 15@83.5 | text              own start time instead of the start of line 15
 # - 16 | reason               a line the voice does not read
 # x 17 | text                 stays in the recording but not in the film (for a badly spoken sentence)
