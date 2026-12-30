@@ -8,6 +8,7 @@ The tools of all three skills use these modules. The folder has to lie next to t
 | `subtitles.py` | reads and writes SRT, VTT and ASS files |
 | `languages.py`, `languages.json` | what differs between languages: codes, reading speed, line breaks, fonts |
 | `speech.py` | speech to text with openai-whisper |
+| `sounds.py` | how a text sounds, for comparing it with what was heard |
 | `tracks.py`, `packaging.py`, `mp4_switches.py` | tracks inside films: finding them, adding new ones without touching the picture |
 | `interleaving.py` | sound and subtitles in the file next to their picture, so that players find them in time |
 | `results.py` | long ffmpeg jobs with a progress line, putting a finished file in its place |

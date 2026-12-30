@@ -21,8 +21,9 @@ from pathlib import Path
 from common.languages import language, words
 from common.requirements import module_state
 from common.sample import HARD_LINES, SIGN, SLIDE, make_hard_lines, make_scene, make_slide, voices
+from common.sounds import LIBRARY
 from common.subtitles import Subtitle, read_subtitles, write_srt
-from common.system import rerun_with, setup_console
+from common.system import helpful_library, rerun_with, setup_console
 from common.trial import Trial, expect
 
 ONLY_SPOKEN = 4                         # "Did he leave a letter?" gets no subtitle in the picture
@@ -45,6 +46,11 @@ GLOSSARY = """| en | de | notes |
 | lighthouse (building; not the club) | Leuchtturm (Mz. Leuchttürme; nie \"Leuchtfeuer\") | official |
 | Captain Morris | Käpt'n Morris | |
 """
+
+
+SONG = {"Row, row, row your boat": "Rudre, rudre, rudre dein Boot",
+        "gently down the stream": "sanft den Bach hinab",
+        "Are you coming?": "Kommst du?"}                     # the last line is dialogue
 
 
 def same_words(a: str, b: str) -> bool:
@@ -118,6 +124,45 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
                    "--video", "scene.mp4")
         return f"{sum(line['subtitle'] for line in scene['lines'])} cues"
 
+    def compare_with_speech() -> str:
+        """The words of a cue are heard, although the transcript puts them into one long segment."""
+        for name, start in (("long.srt", 27), ("heard.srt", 9)):
+            write_srt(folder / name, [Subtitle(1, 3, "Where is everybody?"), Subtitle(start, 29, "We have to go now.")])
+        trial.tool("cues.py", "create", "-o", "long.json", "--base", "long.srt", "--lang", "en")
+        output = trial.tool("cues.py", "gaps", "long.json", "--against", "heard.srt")
+        expect("what is heard): none" in output, f"words heard at the right time count as different: {output}")
+        return "finds words inside a long segment"
+
+    def compare_by_sound() -> str:
+        """Characters that only sound the same are no difference, other words are."""
+        write_srt(folder / "film.zh.srt", [Subtitle(1, 3, "张伟快跑"), Subtitle(4, 6, "今天天气很好")])
+        write_srt(folder / "heard.zh.srt", [Subtitle(1, 3, "章偉快跑"), Subtitle(4, 6, "明早吃什么呢")])
+        trial.tool("cues.py", "create", "-o", "zh.json", "--base", "film.zh.srt", "--lang", "zh")
+        output = trial.tool("cues.py", "gaps", "zh.json", "--against", "heard.zh.srt")
+        expect("what is heard): 1\n  #2" in output, f"unexpected differences: {output}")
+        return "the same sound in other characters is no difference"
+
+    def spell_names() -> str:
+        """Which places of a transcript are heard again because of a name, and which answer is accepted."""
+        from common.speech import Segment, Word
+        from speech.spelling import misspelled, names_in, says_the_same
+
+        def said(*texts: str) -> list[Segment]:
+            return [Segment(5 * i, 5 * i + 4, text, 1.0, [Word(text, 5 * i, 5 * i + 4, 1.0)])
+                    for i, text in enumerate(texts)]
+        names = names_in("This is a film about people in a lighthouse. Lucía, Captain Morris")
+        first = said("Lu Cia is at the harbour.", "Captain Maurice has left.", "Nobody answered.")
+        second = said("Lucía is at the harbour.", "Captain Morris has left.", "Nobody answered.")
+        expect(names == ["Lucía", "Captain Morris"], f"names in the prompt: {names}")
+        expect(names_in("これは映画です。アレクサンダー、健二") == ["これは映画です", "アレクサンダー", "健二"], "Japanese names")
+        for part in (first[:1], first[1:2]):
+            expect(misspelled(part, names, None, None) == [part], f"not noticed: {part[0].text}")
+        expect(misspelled(first[::-1], names, None, None) == [first], "segments have to be in order of time")
+        expect(not misspelled(second, names, None, None), "names that are right are heard again")
+        expect(says_the_same(first, second, None), "a better spelling was refused")
+        expect(not says_the_same(first, second[:2], None), "an answer without the last sentence was accepted")
+        return "names are corrected, no sentence gets lost"
+
     def add_what_is_missing() -> str:
         line, sign = scene["lines"][ONLY_SPOKEN], scene["sign"]
         rows = ["# add", f"{line['start']} | {line['end']} | dialogue | {line['text']}",
@@ -143,6 +188,24 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
         trial.tool("translation.py", "assemble", "cues.json", "translation", "--base", "scene")
         expect(len(read_subtitles(folder / "scene.de.srt")) == len(GERMAN), "a cue is missing")
         return f"{len(rows)} cues assembled"
+
+    def bring_back_song() -> str:
+        """A song translated for an earlier film comes back. Dialogue with the same words is only a hint."""
+        for name, texts, start in (("old.en", SONG, 1), ("old.de", SONG.values(), 1), ("new.en", SONG, 21)):
+            write_srt(folder / f"{name}.srt", [Subtitle(start + 3 * i, start + 3 * i + 2, text)
+                                               for i, text in enumerate(texts)])
+        (folder / "song.fixes.txt").write_text("# fields\n1-2 | kind=song\n", encoding="utf-8")
+        trial.tool("cues.py", "create", "-o", "song.json", "--base", "new.en.srt", "--lang", "en")
+        trial.tool("cues.py", "fix", "song.json", "song.fixes.txt")
+        trial.tool("translation.py", "blocks", "song.json", "--targets", "de", "-o", "song",
+                   "--memory", "old.en.srt:old.de.srt")
+        status = trial.tool("translation.py", "status", "song")
+        expect("missing de 3" in status, f"not only the dialogue is left to translate: {status}")
+        (folder / "song/T01.result.txt").write_text("# de\n3 | Kommen Sie?\n", encoding="utf-8")
+        trial.tool("translation.py", "assemble", "song.json", "song", "--base", "song")
+        found = [subtitle.text for subtitle in read_subtitles(folder / "song.de.srt")]
+        expect(found == [*list(SONG.values())[:2], "Kommen Sie?"], f"unexpected subtitles: {found}")
+        return "its translation is taken over"
 
     def lay_out_card() -> str:
         write_srt(folder / "card.srt", [Subtitle(1, 9, "THE LIGHTHOUSE")])
@@ -180,8 +243,13 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
     trial.step("reading a slide that fills with text", read_slide, missing=no_reader)
     trial.step("building the canonical text", canonical_text)
     trial.step("transcribing speech", transcribe, missing=no_speech)
+    trial.step("comparing with a transcript", compare_with_speech)
+    trial.step("comparing Chinese by its sound", compare_by_sound,
+               missing=None if helpful_library(LIBRARY) else f"{LIBRARY} is not here")
+    trial.step("names in a transcript", spell_names)
     trial.step("adding what is missing", add_what_is_missing)
     trial.step("blocks for the translator, assembling", translate)
+    trial.step("a song that was translated before", bring_back_song)
     trial.step("a card with many lines", lay_out_card)
     trial.step("names against the glossary", check_names)
     trial.step("final check", final_check)

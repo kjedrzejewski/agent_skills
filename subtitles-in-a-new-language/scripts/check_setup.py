@@ -12,6 +12,7 @@ import argparse
 
 from common import requirements as req
 from common.languages import Language, language
+from common.sounds import LIBRARY, is_chinese
 from common.system import SYSTEM, setup_console
 
 
@@ -54,6 +55,9 @@ def main() -> int:
         req.python_library("pillow", "PIL", "reading and writing pictures"),
         *text_readers(sources),
         req.speech_to_text(),
+        *([req.Component(LIBRARY, "comparing Chinese with speech by its sound; useful, not required",
+                         req.module_state(LIBRARY), f"python3 -m pip install {LIBRARY}")]
+          if any(map(is_chinese, sources)) else []),
         *fonts,
         req.subtitle_preview(),
     ])

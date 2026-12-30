@@ -6,8 +6,8 @@ Fill in the capitalised parts.
 
 Read SCREEN LIST (`from–to | seconds | place in % | text`; `~` = not exact) and SUBTITLES (so as not to repeat the dialogue). Then write one file: RESULT. Two steps only: read everything at once, write once. No other tools, no pictures.
 
-**Take** what the viewer is meant to read: titles and chapters, narration cards, captions with names, places and dates, messages and documents in close-up, signs and screens somebody reacts to.
-**Leave out** logos, watermarks, licence screens, credits, small interface labels, background signs, the same text in the following shots, and text that repeats the dialogue of that moment.
+**Take** what the viewer is meant to read: titles and chapters, narration cards, notices to the viewer ("based on the novel by…", a warning), captions with names, places and dates, messages and documents in close-up, signs and screens somebody reacts to.
+**Leave out** logos, watermarks, credits, LICENCE AND COPYRIGHT SCREENS (delete if the user wants them), small interface labels, background signs, the same text in the following shots, and text that repeats the dialogue of that moment.
 
 If a text is too long for its time (more than about 12 characters per second), take the heading and the most important sentence.
 Correct obvious reading errors only from the context or from other readings of the same text. Do not add anything that was not read. Leave out what is doubtful.

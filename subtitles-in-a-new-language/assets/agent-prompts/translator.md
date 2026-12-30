@@ -10,7 +10,7 @@ Read and translate the **whole utterance**, then divide it among its cues. The c
 
 Rules:
 
-- one row for every `#n` under "To translate", numbers unchanged, also for short cries and signs,
+- one row for every `#n` under "To translate", numbers unchanged, also for short cries and signs; only cues marked `done` need none,
 - from the source text, not from the hints; each target language separately from the source,
 - true to the meaning, in natural spoken language; jokes and puns replaced by ones that work,
 - names and terms only from the glossary, never from subtitles in other languages; report missing ones in the notes,

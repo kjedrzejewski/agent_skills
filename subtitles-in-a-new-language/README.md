@@ -40,6 +40,7 @@ python3 scripts/self_test.py                              a one-minute trial on 
 | **For text in the picture** | Vision (built into macOS, needs the free Command Line Tools) or PaddleOCR |
 | **For speech** | openai-whisper |
 | **For previews** | VLC |
+| **Useful for Chinese** | `pypinyin`, a small Python library: compares subtitles and speech by their sound |
 | **Memory** | 24 GB is comfortable, 16 GB is enough if little else is running. The default speech model, Whisper `large-v3`, takes up to 12 GB; `--model turbo` 6 GB, `medium` 5 GB, `small` 2 GB. PaddleOCR takes 1 to 2 GB per process for subtitles and up to 6 GB for whole pictures |
 | **Computing power** | 4 processor cores are enough, 8 are comfortable; a graphics card is not required. One hour of film with the default speech model: about 11 minutes on a middle-class NVIDIA card, 10 to 60 minutes on Apple chips, and over three hours on a processor alone. `--model turbo` is several times faster and nearly as accurate |
 | **Disk** | 3.1 GB for the default speech model, 0.2 GB for PaddleOCR, both downloaded at first use; up to about 1 GB of work files per film |

@@ -19,6 +19,8 @@ Each file `T01.md`, `T02.md`… holds about 120 cues grouped into utterances, wi
 13: shouted from a distance in the original
 ```
 
+With `--memory old.ja.srt:old.de.srt` (the previous episode, or a pair of files with a song) returning material comes along. Songs, advertisements and texts from the picture with exactly the same words are done at once: their earlier translation goes to `finished.result.txt`, and the block marks them with `done`. For dialogue it is a hint.
+
 One line per cue number, `\n` where a line break has to be exactly there; otherwise the tool breaks lines itself. Two languages may also be two files, `T01.de.result.txt` and `T01.en.result.txt`. `translation.py status translation/` shows missing numbers, rows that cannot be used, and the next step.
 
 ## How to translate
@@ -47,7 +49,7 @@ Two limits apply: characters per line (42 in most alphabets, 16 or fewer in Chin
 
 | Kind | How |
 |---|---|
-| song | short and natural; no forced rhymes. Wordless singing (ah, la la) is left out. Translate it once and use the same text wherever it returns, so give it a second look: its mistakes return, too |
+| song | short and natural; no forced rhymes. Wordless singing (ah, la la) is left out. It is translated once and comes back by itself (`--memory`), so give it a second look: its mistakes come back, too |
 | title | the established title if there is one; otherwise in the style of the work |
 | card, document, message | complete, up to four lines; the heading in its own line, the rest without breaks: `assemble` makes the lines of a long card longer |
 | name caption | name in the first line, function in the second |

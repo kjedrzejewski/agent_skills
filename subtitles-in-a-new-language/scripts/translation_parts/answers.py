@@ -1,15 +1,18 @@
-"""answers.py -- what translators and reviewers have written: T01.result.txt, R01.fixes.txt, own.fixes.txt."""
+"""answers.py -- what translators and reviewers have written: T01.result.txt, R01.fixes.txt, own.fixes.txt, and
+what has been taken over from earlier material: finished.result.txt."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from common.system import write_file
 from cue_parts.cue_file import as_field, numbers_in, read_table
 from glossary import language_in_heading
 
 from .plan import Plan
 
 OWN = "own.fixes.txt"
+FINISHED = "finished.result.txt"
 
 
 @dataclass
@@ -70,26 +73,35 @@ def read_answer(path: Path, plan: Plan) -> Answer:
 @dataclass
 class Answers:
     """All files of the folder. `texts` is the present state: translations with all corrections applied."""
+    finished: Answer
     results: list[Answer]
     fixes: list[Answer]
     texts: dict[str, dict[int, str]]            # language -> number -> text
 
     @property
     def problems(self) -> list[str]:
-        return [f"{a.file}: {problem}" for a in (*self.results, *self.fixes) for problem in a.problems]
+        files = (self.finished, *self.results, *self.fixes)
+        return [f"{a.file}: {problem}" for a in files for problem in a.problems]
 
     @property
     def notes(self) -> list[str]:
         return [f"{a.file}: {note}" for a in (*self.results, *self.fixes) for note in a.notes]
 
+    def is_finished(self, code: str, number: int) -> bool:
+        """Whether this translation comes from earlier material, unchanged."""
+        text = self.finished.texts.get(code, {}).get(number)
+        return text is not None and text == self.texts[code].get(number)
+
 
 def read_answers(folder: Path, plan: Plan) -> Answers:
-    """Translations first, then the corrections of the reviewers, your own last: the later one wins. A row for
-    a cue of another block, translated from the context by mistake, gives way to the answer of that block."""
+    """Earlier material first, then the translations, the corrections of the reviewers, and your own: the later
+    one wins. A row for a cue of another block, translated from the context by mistake, gives way to the answer
+    of that block."""
+    finished = read_answer(folder / FINISHED, plan) if (folder / FINISHED).is_file() else Answer(FINISHED)
     results = [read_answer(path, plan) for path in sorted(folder.glob("T*.result.txt"))]
     files = sorted(folder.glob("[!.]*.fixes.txt"), key=lambda path: (path.name == OWN, path.name))
     fixes = [read_answer(path, plan) for path in files]
-    texts: dict[str, dict[int, str]] = {lang.code: {} for lang in plan.targets}
+    texts = {lang.code: dict(finished.texts.get(lang.code, {})) for lang in plan.targets}
     for answer in results:
         first, last = plan.blocks.get(answer.block, (1, plan.last_cue))
         for code, by_number in answer.texts.items():
@@ -98,7 +110,21 @@ def read_answers(folder: Path, plan: Plan) -> Answers:
     for answer in fixes:
         for code, by_number in answer.texts.items():
             texts[code].update(by_number)
-    return Answers(results, fixes, texts)
+    return Answers(finished, results, fixes, texts)
+
+
+def write_finished(folder: Path, plan: Plan, finished: dict[int, dict[str, str]]) -> None:
+    """Keep the translations that were taken over. Without any, the file of an earlier run goes away."""
+    file = folder / FINISHED
+    if not finished:
+        file.unlink(missing_ok=True)
+        return
+    rows = ["// Songs, advertisements and cards that come back word for word, with their earlier translation.",
+            "// Written by \"translation.py blocks\"; a row in T01.result.txt or in a file of corrections wins."]
+    for lang in plan.targets:
+        rows += [f"# {lang.code}", *(f"{number} | {as_field(texts[lang.code])}"
+                                     for number, texts in sorted(finished.items()) if lang.code in texts)]
+    write_file(file, "\n".join(rows) + "\n")
 
 
 def missing(plan: Plan, name: str, texts: dict[str, dict[int, str]]) -> dict[str, list[int]]:

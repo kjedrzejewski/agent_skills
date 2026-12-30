@@ -77,7 +77,7 @@ transcribe.py movie.mkv --lang ja -o movie.asr.srt --prompt "Aya, Kenji, Akatsuk
 The result is `movie.asr.srt` for reading and `movie.asr.json` with a confidence for every segment, and with `--words` the time of every word. The other tools read both.
 
 - **Do it even when there are subtitles.** It shows speech without a subtitle: shouts, distant voices, phone calls, sentences the publisher left out.
-- `--prompt` with proper names improves their spelling, but the picture or the glossary has the last word on a name.
+- `--prompt` with proper names, separated by commas, improves their spelling a lot: every place where something sounds almost like one of them is heard once more. That may take half as long again. Give the names of this film, not only those of the main characters. The picture or the glossary still has the last word on a name.
 - **Speech recognition invents text in silence and music**: thanks for watching, requests to subscribe, signatures of subtitle communities, one sentence repeated many times. The tool leaves suspicious segments out of the SRT and keeps them in the JSON file with the reason.
 - A line known only from the transcript needs a second pass on that stretch alone, without the prompt: `transcribe.py movie.mkv --lang ja --start 12:30 --end 13:10 -o check.srt`. Real speech comes back the same; invented text usually disappears or changes.
 - Singing is transcribed badly. Take lyrics from the screen or from a published source.
@@ -95,7 +95,7 @@ The list has times, places in the picture and texts. Choose what the viewer is m
 
 | Take | Leave out |
 |---|---|
-| titles, chapters, narration cards | logos, watermarks, licence screens |
+| titles, chapters, narration cards, notices to the viewer ("based on the novel by…", a warning) | logos, watermarks; licence and copyright screens, unless the user wants every card translated |
 | captions with names, places, dates | credits, small interface labels |
 | messages, letters, documents in close-up | background signs without meaning for the scene |
 | signs and screens somebody reacts to | text that repeats the dialogue of that moment |

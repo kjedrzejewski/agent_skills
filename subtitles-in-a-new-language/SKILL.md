@@ -27,6 +27,7 @@ Python 3.10+, ffmpeg 5.1+, `numpy`, `pillow`; openai-whisper for speech; Vision 
 - PaddleOCR takes 1–2 GB per process for subtitles and up to 6 GB for whole pictures. Do not run it at the same time as speech recognition on a computer with 16 GB or less.
 - PaddleOCR downloads up to 0.2 GB the first time it reads a language, also as the second reader next to Vision. Ask first, or use `--second-engine none`.
 - No outside service is required. Web search helps with established names.
+- For Chinese the small library `pypinyin` is useful, not required: with it a transcript is compared with the subtitles by sound, so characters that only sound the same are not reported.
 - **The folder `shared`** holds code that all skills of the collection use. It lies next to this skill, or inside it. If it is missing, take it from https://github.com/kjedrzejewski/agent_skills
 
 ## When something is missing
@@ -107,7 +108,7 @@ python3 scripts/translation.py review cues.json translation/       # a second pa
 python3 scripts/translation.py assemble cues.json translation/ --base movie
 ```
 
-If the numbers and times must stay exactly as they are, add `--keep-times` to `assemble`. Translate from the canonical text, not from somebody else's subtitles. After the review, read everything once yourself, from beginning to end.
+Something returns from an earlier film, such as a song, a recap or an advertisement? Add `--memory old.ja.srt:old.de.srt` to `blocks`. If the numbers and times must stay exactly as they are, add `--keep-times` to `assemble`. Translate from the canonical text, not from somebody else's subtitles. After the review, read everything once yourself, from beginning to end.
 
 ### 6. Give it a style → `references/6-styling.md`
 

@@ -20,9 +20,11 @@ How it works:
   finished chunk is saved at once (movie.asr.work/); after an interruption the same command goes on with the
   first missing chunk. Whisper listens to each chunk, and then again, in shorter pieces, to those places where
   there is sound but no believable text: music often makes it miss a whole half-minute with speech in it.
+  The prompt helps with the spelling of names, but only in the first half-minute of what is heard. So the
+  places where something sounds almost like one of its names, or where Chinese came out in the wrong script,
+  are heard once more, in short pieces; the new text is used if it says the same otherwise.
   Starts and ends are moved to where the voice rises and falls. openai-whisper does the listening and
-  downloads its model at first use (large-v3: 3 GB). The prompt helps with the spelling of names, mostly at
-  the beginning of every chunk.
+  downloads its model at first use (large-v3: 3 GB).
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ from pathlib import Path
 
 from common.languages import find_language, language, wrap
 from common.media import audio, clock, parse_time, probe
+from common.sounds import sounds_of
 from common.speech import (DEFAULT_MODEL, MODELS, RATE, Listener, Segment, explained, first_sentence,
                            use_whisper)
 from common.subtitles import Subtitle, write_srt
@@ -48,10 +51,12 @@ import numpy as np                                                          # no
 from speech.doubts import SILENCE, find_doubts                              # noqa: E402
 from speech.sentences import tidy                                           # noqa: E402
 from speech.sound import STEP, cut_when_quiet, sound_level                  # noqa: E402
+from speech.spelling import misspelled, names_in, says_the_same             # noqa: E402
 
 EMPTY = 3.0             # seconds without believable text that are worth a second listening
 PIECE, REACH = 12, 4    # length of the pieces for it: 12 ± 4 s, short enough to separate speech from music
 MARGIN = 0.3            # seconds of silence left around them, so that no first consonant is lost
+SHORTEST = 0.5          # seconds; in less than that no name can be heard better
 SAMPLES = 5             # places where the language is examined with --lang auto
 
 
@@ -97,15 +102,40 @@ def shifted(segments: list[Segment], seconds: float) -> list[Segment]:
     return segments
 
 
+def spelled_better(listener: Listener, sound: Recording, segments: list[Segment], lang: str,
+                   prompt: str, names: list[str]) -> list[Segment]:
+    """The same segments, but places with a doubtful spelling are heard again with the prompt right before
+    them. Only an answer that says the same otherwise is taken."""
+    table = find_language(lang)
+    sounds = sounds_of(table)
+    for group in misspelled([s for s in segments if not s.suspicious], names, table, sounds):
+        first, last = group[0].start, group[-1].end
+        if last - first < SHORTEST:
+            continue
+        before = max((s.end for s in segments if s.start < first), default=0.0)     # a margin without the
+        after = min((s.start for s in segments if s.end > last), default=sound.seconds)     # words next to it
+        start = min(first, max(before, first - MARGIN))
+        piece = sound.part(start, max(last, min(after, last + MARGIN)))
+        found, _ = listener.listen(piece.samples, lang.split("-")[0], prompt, False)
+        find_doubts(found, piece.level, piece.loud)
+        found = shifted(found, start)
+        if found and not any(s.suspicious for s in found) and says_the_same(group, found, sounds):
+            old = {id(s) for s in group}
+            segments = [*(s for s in segments if id(s) not in old), *found]
+    return sorted(segments, key=lambda s: s.start)
+
+
 def hear(listener: Listener, sound: Recording, lang: str, prompt: str, report) -> list[Segment]:
-    """Everything said in one chunk: a first listening, and a second one where the first found nothing.
+    """Everything said in one chunk: a first listening, a second one where the first found nothing, and one
+    for doubtful spellings.
 
     The second one must differ to be of use: other borders and no prompt, because a prompt can make Whisper
     miss speech. Only the first sentence stays, which decides on the script; where nothing is heard with it,
     it is left out too. `report` is called with the part of the work that is done, 0…1."""
     code, table = lang.split("-")[0], find_language(lang)
     beginning = first_sentence(table) if table else ""
-    segments, _ = listener.listen(sound.samples, code, f"{beginning} {prompt}".strip(), True,
+    full_prompt = f"{beginning} {prompt}".strip()
+    segments, _ = listener.listen(sound.samples, code, full_prompt, True,
                                   lambda seconds: report(0.6 * seconds / sound.seconds))
     find_doubts(segments, sound.level, sound.loud)
     pieces = []
@@ -121,7 +151,9 @@ def hear(listener: Listener, sound: Recording, lang: str, prompt: str, report) -
             if found:
                 break
         segments += shifted(found, start)
-        report(0.6 + 0.4 * number / len(pieces))
+        report(0.6 + 0.2 * number / len(pieces))
+    if full_prompt:
+        segments = spelled_better(listener, sound, segments, lang, full_prompt, names_in(prompt))
     segments.sort(key=lambda s: s.start)
     find_doubts(segments, sound.level, sound.loud)          # loops may show only with all pieces together
     believable = tidy([s for s in segments if not s.suspicious], sound.level, table)

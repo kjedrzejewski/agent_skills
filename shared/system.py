@@ -6,10 +6,12 @@
   Progress                        one status line every few seconds
   memory_gb, safe_workers         how many heavy processes fit in memory
   python_with, rerun_with         find the Python that has a heavy library and continue there
+  helpful_library                 a small library that is useful but not required, from any Python that has it
 """
 from __future__ import annotations
 
 import ctypes
+import importlib
 import importlib.util
 import os
 import platform
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 SYSTEM = platform.system()          # "Darwin", "Linux" or "Windows"
@@ -225,3 +228,26 @@ def rerun_with(module: str, commands: tuple[str, ...] = (), how_to_install: str 
     environment = dict(os.environ, RERUN_FOR_MODULE=module)
     result = subprocess.run([found, os.path.abspath(sys.argv[0]), *sys.argv[1:]], env=environment)
     raise SystemExit(result.returncode)
+
+
+def helpful_library(module: str) -> ModuleType | None:
+    """A library that is not required, or None if no Python has it. If another one does, it is loaded from
+    there; this works for libraries that consist of Python code alone."""
+    if importlib.util.find_spec(module):
+        return importlib.import_module(module)
+    other = python_with(module)
+    if not other:
+        return None
+    question = [other, "-c", f"import {module}; print({module}.__file__)"]
+    file = Path(subprocess.run(question, capture_output=True, text=True).stdout.strip() or "nowhere")
+    if not file.is_file():
+        return None
+    description = importlib.util.spec_from_file_location(
+        module, file, submodule_search_locations=[str(file.parent)])
+    library = sys.modules[module] = importlib.util.module_from_spec(description)
+    try:
+        description.loader.exec_module(library)
+    except ImportError:                                         # it needs something that is only there
+        del sys.modules[module]
+        return None
+    return library

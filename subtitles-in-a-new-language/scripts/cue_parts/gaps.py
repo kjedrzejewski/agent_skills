@@ -1,8 +1,9 @@
 """gaps.py -- what the cues lack compared with a transcript or with other subtitles.
 
 The words of both texts are lined up in order of time. Words that only the transcript has are speech without
-a cue; this also finds a missing line inside a long segment that otherwise agrees. Subtitles in another
-language share no words with the cues, so for them only the times are compared.
+a cue; this also finds a missing line inside a long segment that otherwise agrees. Chinese characters are
+compared by their sound, if that is known (shared/sounds.py). Subtitles in another language share no words with
+the cues, so for them only the times are compared.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from common.languages import SCRIPTS_WITHOUT_SPACES, script_of, syllables, words
+from common.sounds import Sounds
 
 from .sources import Speech, said_during, word_places
 
@@ -32,6 +34,7 @@ CLOSING = ".,;:!?…»”’\"')、。，！？；：」』）"
 class Token:
     """One word (or character, see BY_CHARACTER) with its place in the text and its approximate time."""
     word: str
+    sound: str              # what is compared: the word itself, or how the character is pronounced
     time: float
     owner: int              # index of the cue or of the segment it comes from
     first: int
@@ -51,9 +54,9 @@ class Comparison:
 
 # ---------------------------------------------------------------- lining up the words
 
-def _tokens(owner: int, item: Speech) -> list[Token]:
+def _tokens(owner: int, item: Speech, sounds: Sounds | None) -> list[Token]:
     """Words of one text. Without word times they are spread evenly over the time of the text."""
-    places = word_places(item)
+    places, pronounced = word_places(item), sounds(item.text) if sounds else {}
     lowered, tokens, at = item.text.lower(), [], 0
     pieces = [piece for word in words(item.text)
               for piece in (word if script_of(word[0]) in BY_CHARACTER else [word])]
@@ -64,7 +67,7 @@ def _tokens(owner: int, item: Speech) -> list[Token]:
         at = first + len(word)
         time = item.start + (item.end - item.start) * (first + at) / 2 / len(item.text)
         time = next((middle for begin, end, middle in places if begin <= first < end), time)
-        tokens.append(Token(word, time, owner, first, at))
+        tokens.append(Token(word, pronounced.get(first, word), time, owner, first, at))
     return tokens
 
 
@@ -86,7 +89,7 @@ def _stretches(spoken: list[Speech], shown: list[Speech]) -> list[tuple[list[int
 def _line_up(spoken: list[Token], shown: list[Token]) -> list[tuple[list[Token], int]]:
     """Mark the common words. Returns runs of words that are only spoken, each with the number of words
     that the cues show in their place."""
-    matcher = difflib.SequenceMatcher(None, [t.word for t in spoken], [t.word for t in shown], autojunk=False)
+    matcher = difflib.SequenceMatcher(None, [t.sound for t in spoken], [t.sound for t in shown], autojunk=False)
     runs = []
     for tag, a0, a1, b0, b1 in matcher.get_opcodes():
         if tag == "equal":
@@ -112,15 +115,16 @@ def _has_a_cue_near(item: Speech, cues: list[dict]) -> bool:
     return any(cue["start"] - NEAR < item.end and cue["end"] + NEAR > item.start for cue in cues)
 
 
-def _is_read_aloud(run: list[Token], cues: list[dict]) -> bool:
+def _is_read_aloud(run: list[Token], cues: list[dict], sounds: Sounds | None) -> bool:
     """Whether somebody reads a sign or a letter that has a cue of its own."""
     start, end = run[0].time - NEAR, run[-1].time + NEAR
-    visible = {token.word for cue in cues if cue["kind"] not in ("dialogue", "song") and cue["start"] < end
-               and cue["end"] > start for token in _tokens(0, Speech(start, end, cue["text"]))}
-    return sum(token.word in visible for token in run) >= AGREES * len(run)
+    visible = {token.sound for cue in cues if cue["kind"] not in ("dialogue", "song") and cue["start"] < end
+               and cue["end"] > start for token in _tokens(0, Speech(start, end, cue["text"]), sounds)}
+    return sum(token.sound in visible for token in run) >= AGREES * len(run)
 
 
-def _missing(runs: list[tuple[list[Token], int]], speech: list[Speech], cues: list[dict]) -> list[Speech]:
+def _missing(runs: list[tuple[list[Token], int]], speech: list[Speech], cues: list[dict],
+             sounds: Sounds | None) -> list[Speech]:
     """Runs with clearly more words than the cues show in their place; the longest first."""
     found = []
     for run, shown_instead in runs:
@@ -128,9 +132,9 @@ def _missing(runs: list[tuple[list[Token], int]], speech: list[Speech], cues: li
             item, part = speech[owner], [token for token in run if token.owner == owner]
             by_character = script_of(part[0].word[0]) in BY_CHARACTER
             enough = len(part) - shown_instead >= (FEWEST_CHARACTERS if by_character else FEWEST_WORDS)
-            if _is_read_aloud(part, cues) or not enough and _has_a_cue_near(item, cues):
+            if _is_read_aloud(part, cues, sounds) or not enough and _has_a_cue_near(item, cues):
                 continue
-            is_whole = len(part) == len(_tokens(owner, item))
+            is_whole = len(part) == len(_tokens(owner, item, None))
             start, end = (item.start, item.end) if is_whole else (part[0].time - 0.2, part[-1].time + 0.2)
             text = _with_punctuation(item.text, part[0].first, part[-1].last)
             found.append(Speech(max(0.0, start), end, text, doubt=item.doubt))
@@ -157,6 +161,13 @@ def _covered(start: float, end: float, others: list[tuple[float, float]]) -> flo
     return sum(any(a <= step <= b for a, b in near) for step in steps) / len(steps)
 
 
+def _is_heard(shown: list[Token], heard: list[Token]) -> bool:
+    """Whether the words of a cue are said while it is on the screen. This settles places where the long texts
+    were lined up differently, because a phrase occurs twice."""
+    matcher = difflib.SequenceMatcher(None, [t.sound for t in heard], [t.sound for t in shown], autojunk=False)
+    return sum(block.size for block in matcher.get_matching_blocks()) >= AGREES * len(shown)
+
+
 def _compare_times(cues: list[dict], speech: list[Speech]) -> Comparison:
     """For subtitles in another language: only whether something is there at the same time."""
     times = [(cue["start"], cue["end"]) for cue in cues]
@@ -169,13 +180,14 @@ def _compare_times(cues: list[dict], speech: list[Speech]) -> Comparison:
                       sorted(silent, key=lambda cue: -syllables(cue["text"])))
 
 
-def compare(cues: list[dict], speech: list[Speech]) -> Comparison:
-    """Compare the cues with what another file says; every list starts with the most important item."""
+def compare(cues: list[dict], speech: list[Speech], sounds: Sounds | None = None) -> Comparison:
+    """Compare the cues with what another file says; every list starts with the most important item. `sounds`
+    tells how the characters are pronounced, so that only places that sound different are listed."""
     voiced = [cue for cue in cues if cue["kind"] in ("dialogue", "song")]
     said = [item for item in speech if item.kind != "sign"]
     shown = [Speech(cue["start"], cue["end"], cue["text"]) for cue in voiced]
-    said_tokens = [_tokens(i, item) for i, item in enumerate(said)]
-    shown_tokens = [_tokens(i, item) for i, item in enumerate(shown)]
+    said_tokens = [_tokens(i, item, sounds) for i, item in enumerate(said)]
+    shown_tokens = [_tokens(i, item, sounds) for i, item in enumerate(shown)]
     runs = []
     for said_here, shown_here in _stretches(said, shown):
         runs += _line_up([token for i in said_here for token in said_tokens[i]],
@@ -184,7 +196,7 @@ def compare(cues: list[dict], speech: list[Speech]) -> Comparison:
     if common_words < SAME_LANGUAGE * min(sum(map(len, said_tokens)), sum(map(len, shown_tokens))):
         return _compare_times(cues, speech)
 
-    result = Comparison(True, _missing(runs, said, cues), delay=_delay(voiced, said))
+    result = Comparison(True, _missing(runs, said, cues, sounds), delay=_delay(voiced, said))
     differences = []
     for cue, tokens in zip(voiced, shown_tokens):
         if cue["kind"] == "song" or not tokens:         # recognition of singing is a guess
@@ -193,10 +205,12 @@ def compare(cues: list[dict], speech: list[Speech]) -> Comparison:
         if unheard <= 1 - AGREES:
             continue
         if any(item.start - NEAR < cue["end"] and item.end + NEAR > cue["start"] for item in said):
-            differences.append((unheard * syllables(cue["text"]), cue))
+            heard = said_during(cue, said)
+            if not _is_heard(tokens, _tokens(0, Speech(cue["start"], cue["end"], heard), sounds)):
+                differences.append((unheard * syllables(cue["text"]), cue, heard))
         else:
             result.silent.append(cue)
     result.silent.sort(key=lambda cue: -syllables(cue["text"]))
     differences.sort(key=lambda item: -item[0])
-    result.different = [(cue, said_during(cue, said)) for _, cue in differences]
+    result.different = [(cue, heard) for _, cue, heard in differences]
     return result

@@ -21,7 +21,7 @@ project/
 ├── world.md                  facts about the world: how things work, who belongs where
 ├── plot.md                   a summary per episode, with "as of episode N" at the top
 ├── style.json                colours of the characters, sizes, bars
-├── fixed-texts/              songs, opening titles, advertisements with their finished translation
+├── fixed-texts/              songs, opening titles, advertisements: a pair of files each, opening.ja.srt and opening.de.srt
 └── episodes/
     └── 03/
         ├── source.txt        path of the video (the video itself stays where it is)
@@ -51,7 +51,8 @@ Do not copy the video into the project. Tools read it from its own place.
 ## Moving knowledge between episodes
 
 - The recap of an episode repeats the previous one, and the preview shows the next. Give both to `translation.py blocks` as `--memory`.
-- Songs, opening titles and returning advertisements are translated once and reused.
+- Songs, opening titles and returning advertisements are translated once; with `--memory` their translation is taken over without a translator. What does not stand in the previous episode comes from `fixed-texts/`: `--memory 02/movie.ja.checked.srt:02/movie.de.srt fixed-texts/opening.ja.srt:fixed-texts/opening.de.srt`.
+- A scene with the same subtitles needs no second recording of a voice-over either: `voice_over.py new … --earlier "episodes/*/voice"`.
 - After each episode add new names to the glossary, new facts to `world.md` and a summary to `plot.md`. Skipped once, these files are out of date for good.
 - Write down what must not be revealed too early, for example that two characters are the same person. The translator of an early episode has to know it in order not to give it away.
 

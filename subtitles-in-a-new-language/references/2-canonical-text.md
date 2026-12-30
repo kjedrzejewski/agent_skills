@@ -19,12 +19,12 @@ If the text cannot be obtained in the spoken language at all (unknown language, 
 | `dialogue` | conversation, narrator, thoughts | yes | yes |
 | `song` | lyrics | yes, at the side | no |
 | `title` | title of the film, episode, chapter | yes | yes, briefly |
-| `card` | narration card, document, message | yes, complete | the gist in one sentence |
+| `card` | narration card, document, message, notice to the viewer ("based on the novel by…", a warning) | yes, complete | the gist in one sentence; a notice not at all |
 | `name` | caption with a person's name | yes | usually no |
 | `sign` | sign, place, time, screen | yes | only if it matters to the scene |
 
 The field `ad` marks advertisements (translated or left out, as the user prefers), `device` a voice from a phone, radio or loudspeaker.
-**Not cues at all**: logos, licence screens, watermarks, credits, badges such as "previously" and "next time".
+**Not cues at all**: logos, watermarks, credits, licence and copyright screens (unless the user wants every card translated), badges such as "previously" and "next time".
 
 ## Gaps and differences
 
@@ -38,6 +38,8 @@ The field `ad` marks advertisements (translated or left out, as the user prefers
 | different text | two subtitles glued together, a bad reading | look at pictures from the start and the end of the cue |
 
 Small differences, such as one misheard name, are not listed. They stand in the sheets of step 4, where the transcript is next to every cue.
+
+Chinese is compared by its sound, because a transcript writes 章伟 for 张伟 and mixes both scripts. That needs the small library `pypinyin` (`python3 -m pip install pypinyin`); without it the list is up to twice as long.
 
 Compare with subtitles in another language too (`--against movie.en.ass`; then only the times count): a line there without a counterpart in your text is most often a subtitle that was not read.
 
@@ -64,7 +66,10 @@ Texts chosen from the picture have a file of the same sort, with a section `# sc
 
 ## Repeated material
 
-Recaps, previews, opening titles and advertisements return in other episodes. Give their earlier translation as memory (`translation.py blocks --memory old.ja.srt:old.de.srt`), and the translator sees it next to the cue. Keep to it unless the full context shows it was wrong.
+Recaps, previews, opening titles and advertisements return in other episodes. Give their earlier translation as memory (`translation.py blocks --memory old.ja.srt:old.de.srt`):
+
+- Songs, advertisements and texts from the picture that come back word for word take their translation over by themselves. That is why their kind, or `ad`, has to be right before the translation begins.
+- Next to dialogue the translator sees the earlier translation. Keep to it unless the full context shows it was wrong.
 
 ## Before moving on
 
@@ -72,3 +77,5 @@ Recaps, previews, opening titles and advertisements return in other episodes. Gi
 - Numbers, dates and names are confirmed on the picture.
 - Every cue has the right kind, and two people talking at once are two cues (the second with `position=8`).
 - Once the speakers are known (step 4), `cues.py number` freezes the numbers. From then on the number of a cue is its number in every SRT file.
+
+A cue that turns up after the translation: add it (`# add`), then `cues.py number cues.json --translation translation/` gives cues and translation their new numbers together. A voice-over made from these subtitles follows with `voice_over.py renumber`; its recordings stay valid.

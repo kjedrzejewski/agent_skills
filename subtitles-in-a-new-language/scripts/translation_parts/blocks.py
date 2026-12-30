@@ -63,11 +63,14 @@ def split_into_blocks(cues: list[dict], size: int) -> list[list[dict]]:
 
 # ---------------------------------------------------------------- the text of a block
 
-def _hints(cue: dict, latest_end: float, targets: list[Language], memory: Memory) -> list[str]:
-    """What helps to translate one cue."""
+def _hints(cue: dict, latest_end: float, targets: list[Language], memory: Memory,
+           finished: dict[str, str]) -> list[str]:
+    """What helps to translate one cue. If it is translated already in all languages, only that."""
     def shown(text: str) -> str:
         return as_field(text) if cue["kind"] in PICTURE_KINDS else one_line(text)
 
+    if all(lang.code in finished for lang in targets):
+        return [f"done {code}: {shown(text)}" for code, text in finished.items()]
     limit = readable_characters(latest_end - cue["start"], targets)
     hints = [f"max {limit}"] if limit else []
     label, translations = "memory", memory.same(cue["text"])
@@ -116,6 +119,8 @@ def _instructions(name: str, plan: Plan, reading: list[str]) -> list[str]:
         "- After ‖ come hints:",
         f"  max       characters that can be read while the cue is on the screen ({languages});",
         "            without this hint there is time for two full lines",
+        "  done      this cue is translated already, word for word the same in earlier material: leave the",
+        "            row out, unless you want to change something",
         "  memory    the same sentence in earlier material; keep its translation if the context allows",
         "  similar   a nearly identical sentence, given in brackets, and its translation",
         "  note      what is known about the cue",
@@ -124,10 +129,13 @@ def _instructions(name: str, plan: Plan, reading: list[str]) -> list[str]:
     return lines
 
 
-def write_blocks(folder: Path, plan: Plan, cues: list[dict], memory: Memory, reading: list[str]) -> list[str]:
-    """Write T01.md… and return a line about each. `reading`: other files the translator has to read."""
+def write_blocks(folder: Path, plan: Plan, cues: list[dict], memory: Memory, finished: dict[int, dict[str, str]],
+                 reading: list[str]) -> list[str]:
+    """Write T01.md… and return a line about each. `finished`: translations taken over from earlier material;
+    `reading`: other files the translator has to read."""
     ends = latest_ends(cues)
-    hints = {cue["n"]: _hints(cue, ends[cue["n"]], plan.targets, memory) for cue in cues}
+    hints = {cue["n"]: _hints(cue, ends[cue["n"]], plan.targets, memory, finished.get(cue["n"], {}))
+             for cue in cues}
     for old in folder.glob("T*.md"):
         if re.fullmatch(r"T\d+\.md", old.name):
             old.unlink()
@@ -143,5 +151,7 @@ def write_blocks(folder: Path, plan: Plan, cues: list[dict], memory: Memory, rea
         if after:
             lines += ["", "## After the block (do not translate)", *_rows(after)]
         write_file(folder / f"{name}.md", "\n".join(lines) + "\n")
-        report.append(f"{name}.md: cues {first}-{last}, {clock(block[0]['start'])}-{clock(block[-1]['end'])}")
+        done = sum(all(lang.code in finished.get(cue["n"], {}) for lang in plan.targets) for cue in block)
+        report.append(f"{name}.md: cues {first}-{last}, {clock(block[0]['start'])}-{clock(block[-1]['end'])}"
+                      + (f"; {done} of them translated already" if done else ""))
     return report

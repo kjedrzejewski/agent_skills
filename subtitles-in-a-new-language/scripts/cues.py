@@ -52,6 +52,7 @@ from pathlib import Path
 
 from common.languages import language, matches_language
 from common.media import clock, parse_region, parse_time, video_info
+from common.sounds import LIBRARY, is_chinese, sounds_of
 from common.subtitles import plain_text, read_subtitles, read_text, write_srt
 from common.system import fail, rerun_with, setup_console, write_file
 from cue_parts.corrections import apply, read_rows
@@ -190,8 +191,10 @@ def _print_list(title: str, rows: list[str], limit: int) -> None:
 
 def gaps(options: argparse.Namespace) -> int:
     from cue_parts.gaps import compare
-    speech, cues = read_speech(options.against), load(options.cues)["cues"]
-    found = compare(cues, speech)
+    document, speech = load(options.cues), read_speech(options.against)
+    cues, lang = document["cues"], language(document["language"])
+    sounds = sounds_of(lang)
+    found = compare(cues, speech, sounds)
     print(f"Compared with {options.against} ({len(speech)} pieces)"
           + ("" if found.same_language else "; it is in another language, so only the times are compared"))
     if found.delay is not None:
@@ -223,6 +226,9 @@ def gaps(options: argparse.Namespace) -> int:
         _print_list("Different text (the cue, then what is heard)",
                     [f"{place(cue)}\n      heard: {heard or '-'}" for cue, heard in found.different],
                     options.limit)
+        if found.different and not sounds and is_chinese(lang):
+            print(f"\nCharacters that sound the same count as different here. With the library {LIBRARY} they do "
+                  f"not:\n  python3 -m pip install {LIBRARY}")
     return 0
 
 

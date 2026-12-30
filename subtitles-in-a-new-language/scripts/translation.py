@@ -13,6 +13,8 @@ Output, in the folder translation/:
   T01.md …            blocks for the translator: who speaks to whom, the cues, hints, some context
   glossary.md         the entries of the glossary that occur in the text; notes.md: a copy of your notes
   T01.result.txt      written by the translator, or one file for each language: T01.de.result.txt
+  finished.result.txt    songs, advertisements and cards that come back word for word in earlier material
+                      (--memory): their translation is taken over, so nobody has to write it again
   R01.md …            blocks for the reviewer
   R01.fixes.txt       written by the reviewer: only corrections
   own.fixes.txt       your own corrections; they are applied last
@@ -40,7 +42,7 @@ from common.subtitles import BOTTOM, TOP, Subtitle, read_text, write_srt
 from common.system import fail, setup_console, write_file
 from cue_parts.cue_file import PICTURE_KINDS, as_field, one_line, to_subtitles, utterances
 from glossary import as_markdown, needed_entries, print_gaps, read_glossary
-from translation_parts.answers import OWN, Answers, missing, ranges, read_answers
+from translation_parts.answers import FINISHED, OWN, Answers, missing, ranges, read_answers, write_finished
 from translation_parts.blocks import split_into_blocks, write_blocks
 from translation_parts.memory import Memory, sentence_key
 from translation_parts.plan import Plan, load_plan, numbered_cues, save_plan
@@ -98,12 +100,17 @@ def blocks(options: argparse.Namespace) -> int:
     if options.notes:
         write_file(folder / "notes.md", read_text(options.notes))
         reading.append("notes.md")
-    for line in write_blocks(folder, plan, cues, Memory(options.memory, targets), reading):
+    memory = Memory(options.memory, targets)
+    finished = memory.finished(cues)
+    write_finished(folder, plan, finished)
+    if finished:
+        print(f"{FINISHED}: {len(finished)} songs, advertisements and cards from earlier material")
+    for line in write_blocks(folder, plan, cues, memory, finished, reading):
         print(line)
     if not any(cue.get("speaker") for cue in cues):
         print("The cues do not say who speaks, so the translator has to guess it; see cues.py sheets.")
     save_plan(folder, plan)
-    if any(folder.glob("[!.]*.result.txt")):            # not the hidden files some systems add
+    if any(file.name != FINISHED for file in folder.glob("[!.]*.result.txt")):      # hidden files do not count
         print("The answers that are there already have been kept.")
     print(f"Next: translate each block (its .md file says how).\n"
           f"translation.py status {folder} shows what is missing.")
@@ -178,17 +185,18 @@ def _review_instructions(name: str, folder: Path, plan: Plan, notes: list[str]) 
               "  whom (gender, forms of address); punctuation where a sentence runs through several cues;",
               "  the language.",
               "- (!) marks a text that is too long for the time the cue is on the screen: shorten it.",
+              "- (=) marks a text taken over from earlier material, where it was checked already.",
               "- A heading \"[time] speaker (gender) → to whom · tone\" and the cues below it are one",
               "  utterance; \\n is a line break."]
     return lines + (["- Notes of the translator:", *[f"  {note}" for note in notes]] if notes else [])
 
 
-def _translation_row(cue: dict, lang: Language, text: str, seconds: float) -> str:
-    """One translation of a cue, with a mark when it cannot be read in its time."""
+def _translation_row(cue: dict, lang: Language, text: str, seconds: float, is_finished: bool) -> str:
+    """One translation of a cue, with a mark when it is an old one, or when it cannot be read in its time."""
     speed = text_length(text, lang) / seconds
-    remark = ""
+    remark = "   (=)" if is_finished else ""
     if speed > TOO_FAST * lang.reading and cue["kind"] not in PICTURE_KINDS:
-        remark = f"   (!) at most {int(seconds * lang.reading)} characters, now {text_length(text, lang):g}"
+        remark += f"   (!) at most {int(seconds * lang.reading)} characters, now {text_length(text, lang):g}"
     return f"  {lang.code}: {as_field(text)}{remark}"
 
 
@@ -209,8 +217,8 @@ def review(options: argparse.Namespace) -> int:
             for cue in group:
                 lines.append(f"#{cue['n']} {as_field(cue['text'])}")
                 seconds = ends[cue["n"]] - cue["start"]
-                lines += [_translation_row(cue, lang, answers.texts[lang.code][cue["n"]], seconds)
-                          for lang in plan.targets]
+                lines += [_translation_row(cue, lang, answers.texts[lang.code][cue["n"]], seconds,
+                                           answers.is_finished(lang.code, cue["n"])) for lang in plan.targets]
         write_file(folder / f"{name}.md", "\n".join(lines) + "\n")
         print(f"{name}.md: cues {first}-{last}")
     return 0
