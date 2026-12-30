@@ -29,7 +29,7 @@ Another voice service or a recording by a person can take its place; [when somet
 `check` counts the characters, and only for scenes without a recording. A script written for speaking is shorter than the full subtitles, so estimate from the script, not from the SRT file.
 State the number of characters and the price before a large recording, and also the size of the first trial.
 
-Recordings are stored under a name computed from the text, the voice, the model and the settings. The same scene is therefore taken from the disk every time, also when the work is interrupted. **Do not delete the `recordings/` folder** while corrections are still possible.
+Recordings are stored under a name computed from the text, the voice, the model and the settings. The same scene is therefore taken from the disk every time, also when the work is interrupted, and also from the voice-over of another film: from folders next to this one and from those named with `new --earlier`, or in the setting `"earlier"`. **Do not delete the `recordings/` folder** while corrections are still possible.
 
 ## When a text is refused
 

@@ -16,6 +16,7 @@ anywhere and nothing is paid.
 """
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from common.media import streams
@@ -105,6 +106,54 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
         expect(verdicts == ["different", "accepted"], "the muted sentence was accepted together with its repair")
         return "too long titles, risky beginnings, muted sentences"
 
+    def come_back() -> str:
+        """The scene returns in another film: nobody writes it again, and nobody pays for it again."""
+        moved = [replace(line, start=line.start + 40, end=line.end + 40)
+                 for line in read_subtitles(folder / "scene.fr.srt")]
+        write_srt(folder / "later.fr.srt", [Subtitle(1.0, 3.0, "Une autre histoire commence."), *moved])
+        trial.tool("voice_over.py", "new", "other/later.voice", "--subtitles", "later.fr.srt",
+                   "--earlier", "*.voice", "--overwrite")
+        script = (folder / "other/later.voice/script.txt").read_text(encoding="utf-8")
+        expect(f"the same as S01 in {folder.name}/{PROJECT}" in script and "\n2 | " in script,
+               f"the earlier scene was not taken over: {script[-600:]}")
+        with stand_in("fr") as requests:
+            trial.tool("voice_over.py", "record", "other/later.voice", "--yes")
+        expect(len(requests) == 1 and "autre histoire" in requests[0], f"recorded: {requests}")
+        return "written and recorded only once"
+
+    def renumber() -> str:
+        """A line is added to the subtitles after the script was written."""
+        lines = read_subtitles(folder / "scene.fr.srt")
+        write_srt(folder / "added.fr.srt", lines)
+        trial.tool("voice_over.py", "new", "added.voice", "--subtitles", "added.fr.srt", "--overwrite")
+        (folder / "added.voice/script.txt").write_text(REPAIRED, encoding="utf-8")
+        write_srt(folder / "added.fr.srt", [Subtitle(0.0, 0.4, "D'après un roman"), *lines])
+        refusal = trial.tool("voice_over.py", "check", "added.voice", allowed=(1,))
+        expect("renumber added.voice" in refusal, "old numbers were used with new subtitles")
+        output = trial.tool("voice_over.py", "renumber", "added.voice")
+        script = (folder / "added.voice/script.txt").read_text(encoding="utf-8")
+        expect("x 3 | Ça" in script and "4-7 | Je" in script and "1 | D'après un roman" in output,
+               f"wrong numbers: {script}")
+        expect("ERROR" not in trial.tool("voice_over.py", "check", "added.voice", allowed=(1,)).replace(
+            "ERROR lines missing from the script (read them, or add \"- number | reason\"): 1", ""),
+            "more is missing than the new line")
+        return "all rows follow their lines"
+
+    def compare_with_original() -> str:
+        """Somebody sees that a question has become a statement, and corrects it."""
+        output = trial.tool("voice_over.py", "compare", "repair.voice", "--cues", "cues.json")
+        table = (folder / "repair.voice/comparison.md").read_text(encoding="utf-8")
+        expect("#3-6" in table and "a question only in the subtitles" in table, f"nothing was noticed: {output}")
+        fixes = folder / "repair.voice/script.fixes.txt"
+        fixes.write_text("3-6 | Vous cherchez Morris ? || a question\n9 | rien\n", encoding="utf-8")
+        trial.tool("voice_over.py", "correct", "repair.voice", fixes, allowed=(1,))
+        script = folder / "repair.voice/script.txt"
+        expect(script.read_text(encoding="utf-8") == REPAIRED, "a table with a mistake was used in part")
+        fixes.write_text("3-6 | Vous cherchez Morris ? || a question\n", encoding="utf-8")
+        trial.tool("voice_over.py", "correct", "repair.voice", fixes)
+        expect("\n3-6 | Vous cherchez Morris ?\n" in script.read_text(encoding="utf-8"), "nothing was corrected")
+        return "a lost question is found and corrected"
+
     def judge() -> str:
         """Every sentence that recognition has lost is reported, and the original returns in a long pause."""
         from steps.listening import compare
@@ -133,6 +182,9 @@ def run_steps(trial: Trial, with_speech: bool) -> None:
     trial.step("listening to the recording", lambda: trial.tool("voice_over.py", "listen", PROJECT) and None,
                missing=no_speech)
     trial.step("checking a repaired script", repair)
+    trial.step("voice and original side by side", compare_with_original)
+    trial.step("a scene that comes back in another film", come_back)
+    trial.step("a line added to the subtitles later", renumber)
     trial.step("lost sentences, long pauses", judge)
     trial.step("fitting to the original", fit)
     trial.step("mixing", lambda: trial.tool("voice_over.py", "mix", PROJECT) and None)

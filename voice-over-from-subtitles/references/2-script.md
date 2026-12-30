@@ -1,6 +1,6 @@
 # Step 2. The script: from subtitles to speech
 
-Contents: [Format](#format) · [How to rewrite](#how-to-rewrite) · [What stays without a voice](#what-stays-without-a-voice) · [Tone](#tone) · [Writing for synthesis](#writing-for-synthesis) · [Scenes](#scenes)
+Contents: [Format](#format) · [How to rewrite](#how-to-rewrite) · [What stays without a voice](#what-stays-without-a-voice) · [Tone](#tone) · [Writing for synthesis](#writing-for-synthesis) · [Scenes](#scenes) · [Checking the sense](#checking-the-sense) · [Lines added later](#lines-added-later)
 
 ## Format
 
@@ -40,7 +40,7 @@ Example, 2.4 seconds until the next speaker:
 Lines after `- `, with a reason:
 
 - a name called out, a cry shorter than about 0.6 seconds, an echo of a word just said,
-- songs,
+- songs, and notices to the viewer ("based on the novel by…", a warning),
 - signs and screens under a conversation; captions of places already introduced,
 - anything the original says clearly enough by itself ("No!", laughter).
 
@@ -68,4 +68,22 @@ Do not drop sentences that carry information. The voice does read, briefly: titl
 
 - 400–1400 characters, cut where the film itself pauses or changes place. Never in the middle of an exchange.
 - Too short scenes lose the flow, too long ones are expensive to repeat for one error.
-- An advertisement or another insert is a scene of its own, so a repeated one can use the same recording again.
+- An advertisement or another insert is a scene of its own, so a repeated one can use the same recording again. If the voice-overs of the other films are known (`new --earlier "episodes/*/voice"`), the draft takes over such a scene as it is, says so in its heading, and leaves nothing to record. Do not change a word in it.
+
+## Checking the sense
+
+`voice_over.py compare movie.voice` writes `comparison.md`: for every sentence the original, the full subtitles and what the voice says, with the room it has, and between them the lines without a voice. It needs `cues.json` for the original; add it with `--cues` if `new` did not get it.
+
+Somebody other than the author reads it, because the author reads what was meant. Shortened sentences are where the sense changes most often. The answer, `script.fixes.txt`, has a row only for sentences that have to change:
+
+```
+52-53 | [worried] Why does it have to be me? || it was a statement
+```
+
+`voice_over.py correct movie.voice movie.voice/script.fixes.txt` puts all of them into the script, or none if a row fits no sentence, and says which recorded scenes would have to be recorded again.
+
+## Lines added later
+
+The script refers to subtitles by number. When lines are added to the subtitles or taken out of them, every step stops and says so, because all sentences after that place would land at a wrong time. `voice_over.py renumber movie.voice` finds the lines again by time and text, changes the numbers, and lists the new lines, which still need a sentence or a reason. The text of the scenes stays the same, so no recording is lost.
+
+It compares the subtitles with `script.srt`, a copy from the time when the script was written. For a folder without that copy give the old subtitles: `--before old.srt`.

@@ -7,6 +7,7 @@ import re
 from common.languages import text_length
 from common.media import clock
 
+from . import numbering
 from .cutting import Clip
 from .elevenlabs import Take
 from .fitting import plan_state, report, schedule, speaking_rate, spoken_times
@@ -49,6 +50,8 @@ def check(project: Project, script: Script) -> int:
     problems = script.problems()
     for problem in problems:
         print(f"ERROR {problem}")
+    if not problems and not project.numbered_file.is_file():
+        numbering.remember(project)                         # a folder made before these numbers were watched
     return 1 if problems else 0
 
 

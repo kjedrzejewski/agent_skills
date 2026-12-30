@@ -62,7 +62,7 @@ python3 scripts/self_test.py                                      a one-minute t
 | [3-recording-and-listening.md](references/3-recording-and-listening.md) | recording, finding and repairing errors |
 | [4-fitting.md](references/4-fitting.md) | how sentences are placed, settings, the report |
 | [5-mixing-and-embedding.md](references/5-mixing-and-embedding.md) | loudness, tracks, last listening |
-| **assets/agent-prompts/** | ready instruction for an agent who writes the script |
+| **assets/agent-prompts/** | ready instructions for an agent who writes the script, and for one who checks its sense |
 | **scripts/** | **tools** |
 | `check_setup.py`, `self_test.py` | is everything installed, and does it really work here |
 | `voice_over.py` | the one command, with all the steps |
@@ -77,7 +77,8 @@ Everything about one film is in one folder, here `movie.voice/`:
 | | |
 |---|---|
 | `voice_over.json` | settings: voice, fitting, loudness |
-| `script.txt` | the script, made to be read and edited by people |
+| `script.txt`, `script.srt` | the script, made to be read and edited by people, and the subtitles its numbers belong to |
+| `comparison.md` | original, subtitles and voice side by side, for checking the sense |
 | `recordings/` | recorded scenes; keep them, they have cost money |
 | `plan.json`, `words.json` | where every sentence and every word is |
 | `mix.m4a` | the finished track |

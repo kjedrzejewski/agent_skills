@@ -8,9 +8,11 @@ from common.media import duration, streams
 from common.subtitles import read_subtitles
 from common.system import fail, write_file
 
+from . import numbering
 from .drafting import draft, read_lines
 from .project import (SETTINGS_FILE, Project, Settings, command as next_command, counted, describe_tracks,
                       original_track, relative_to)
+from .returning import earlier_scenes, find_returning
 
 MODEL = "eleven_v4"                                         # understands tone tags such as [calm]
 VOICES = {"Bill": "pqHfZKP75CvOlQylNhV4"}                   # one of the ready voices of the service
@@ -34,14 +36,20 @@ def new(options: argparse.Namespace) -> int:
         video=relative_to(folder, video) if video else "", track=options.track or "0:a:0",
         subtitles=relative_to(folder, subtitles), language=lang.code, model=options.model or MODEL,
         cues=relative_to(folder, options.cues) if options.cues else "",
+        earlier=[relative_to(folder, place) for place in options.earlier],
         voice=options.voice or next(iter(VOICES)), voices=VOICES, voice_settings=VOICE_SETTINGS))
     if video:
         original_track(project)                             # stops here if there is no such track
-    lines = read_lines(read_subtitles(subtitles), options.cues)
-    text = draft(lines, lang, duration(video) if video else lines[-1].end)
+    found = read_subtitles(subtitles)
+    lines, back = read_lines(found, options.cues), find_returning(found, earlier_scenes(project))
+    text = draft(lines, lang, duration(video) if video else lines[-1].end, back)
     project.save()
     write_file(project.script_file, text)
+    numbering.remember(project)
     _describe(project, text, chosen_track=bool(options.track))
+    for group in back:
+        print(f"Taken over from {group.source}{', with its recordings' if group.is_recorded else ''}: "
+              f"lines {group.here}-{group.lines_here[-1]}")
     return 0
 
 

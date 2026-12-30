@@ -64,6 +64,8 @@ python3 scripts/voice_over.py new movie.voice --subtitles movie.de.srt --video m
 
 The folder `movie.voice/` keeps everything: settings (`voice_over.json`), the script, recordings and results. `voice_over.py status movie.voice` always tells what is done and what comes next.
 
+One film of a series? Add `--earlier "episodes/*/voice"`: a scene with the same subtitles as in an earlier film, such as an advertisement, is taken from there with its recording.
+
 ### 2. Write the script → `references/2-script.md`
 
 `new` leaves a draft in `movie.voice/script.txt`: subtitles joined into utterances, with times, speakers and tone in comments. **Rewrite it for speaking.** This is where most of the quality comes from.
@@ -80,6 +82,17 @@ python3 scripts/voice_over.py check movie.voice      # every line covered? expec
 ```
 
 Read the whole script once in order before recording: a correction afterwards means recording the scene again.
+
+**Then somebody else checks the sense.** After rewriting nothing in the script shows what was shortened, and a sentence that says something else sounds as good as any other:
+
+```
+python3 scripts/voice_over.py compare movie.voice                       # original, subtitles and voice side by side
+python3 scripts/voice_over.py correct movie.voice movie.voice/script.fixes.txt    # the answer of the checker
+```
+
+The instruction for the checker is `assets/agent-prompts/script-checker.md`. A short script you can compare yourself.
+
+Lines were added to the subtitles after the script was written? `voice_over.py renumber movie.voice` gives the script their new numbers, and all recordings stay valid.
 
 ### 3. Record and listen → `references/3-recording-and-listening.md`
 
@@ -113,7 +126,7 @@ Watch at least three places in a player: the beginning, the densest dialogue and
 
 ## Working with helper agents
 
-The script of a long film can be written by agents in parts; the instruction is `assets/agent-prompts/script-writer.md`. Split only between scenes. Afterwards read the whole script yourself, because the listener hears it as one story told by one person.
+The script of a long film can be written by agents in parts; the instruction is `assets/agent-prompts/script-writer.md`. Split only between scenes. One other agent checks the sense of the whole (`script-checker.md`). Afterwards read the whole script yourself, because the listener hears it as one story told by one person.
 
 ## More
 

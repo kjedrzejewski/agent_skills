@@ -9,11 +9,13 @@
 Files in the folder:
   voice_over.json   settings                       script.txt       what the voice says, written by a person
   recordings/       sound and times of the words   listening.json   what speech recognition heard
+                                                   script.srt       the subtitles its line numbers belong to
   plan.json         place of every sentence        words.json       time of every word in the film
   voice.flac        the voice alone                mix.m4a          the voice over the quieter original
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shlex
@@ -76,6 +78,8 @@ class Settings:
     voice_settings: dict = setting(dict, "sent with every request")
     pronunciation: dict = setting(dict, "words the voice should read as if they were written differently: "
                                         "{\"Nguyen\": \"Win\"}; the subtitles do not change")
+    earlier: list = setting(list, "voice-over folders of other films, e.g. [\"../../*/voice\"]; a scene that "
+                                  "comes back is taken from there. Folders next to this one are searched anyway")
     parallel: int = setting(3, "recordings made at the same time")
     credits_per_character: float = setting(0.4, "an estimate until the first recording shows the real price; "
                                                 "0.4 is the price of eleven_v4 in December 2026")
@@ -121,6 +125,7 @@ class Project:
         self.cues = self._path(settings.cues) if settings.cues else None
         self.settings_file = folder / SETTINGS_FILE
         self.script_file = folder / "script.txt"
+        self.numbered_file = folder / "script.srt"
         self.recordings = folder / "recordings"
         self.listening_file = folder / "listening.json"
         self.plan_file = folder / "plan.json"
@@ -138,6 +143,14 @@ class Project:
             place = "" if path.is_dir() else f": {path}"        # an empty setting leads to the folder itself
             fail(f"No {what}{place}\nWrite the right path in {self.settings_file}")
         return path
+
+    def other_folders(self) -> list[Path]:
+        """Voice-overs of other films: the neighbours, and those that the setting "earlier" names."""
+        own = self.folder.resolve()                         # it may not exist yet, so "../" is worked out here
+        places = [os.path.normpath(os.path.join(glob.escape(str(own)), pattern))
+                  for pattern in ("../*", *self.settings.earlier)]
+        found = [Path(path).resolve() for place in places for path in sorted(glob.glob(place))]
+        return [folder for folder in dict.fromkeys(found) if folder != own and (folder / SETTINGS_FILE).is_file()]
 
     def save(self) -> None:
         """Write the settings, with their explanations."""

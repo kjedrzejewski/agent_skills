@@ -4,7 +4,8 @@ Subtitles are divided for the eye, a voice needs whole utterances. So the draft
   - joins lines into sentences: a line without a full stop at its end goes on in the next one;
   - marks sentences of the same speaker with "+", if cues.json says who speaks;
   - leaves out songs, sounds in brackets and texts on the picture that appear during dialogue;
-  - starts a new scene where the film is quiet for a while or a recording would get too long.
+  - starts a new scene where the film is quiet for a while or a recording would get too long;
+  - takes over scenes whose subtitles are the same as in a voice-over made earlier (returning.py).
 It is only a beginning: the text still has to be rewritten for speaking and shortened to the room there is.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ from common.subtitles import Subtitle, plain_text
 from common.system import fail
 
 from .project import counted
+from .returning import Group
 from .script import ON_PICTURE, TAG, spoken, tokens
 
 SENTENCE_END = re.compile(r"[.!?…。！？｡؟۔।]['\"”»›」』）)]*$")
@@ -145,19 +147,24 @@ def _starts_scene(before: Line, line: Line, seconds: float) -> bool:
             or (seconds > LONG_ENOUGH and quiet > SHORT_GAP))
 
 
-def draft(lines: list[Line], lang: Language, film_end: float) -> str:
-    """The text of script.txt."""
-    groups = join_lines([line for line in lines if not line.unread])
+def draft(lines: list[Line], lang: Language, film_end: float, returning: list[Group] = ()) -> str:
+    """The text of script.txt. `returning`: scenes taken over from other films, which stay as they are."""
+    waiting, taken = list(returning), {number for group in returning for number in group.lines_here}
+    groups = join_lines([line for line in lines if not line.unread and line.number not in taken])
     rows = [LEGEND.format(rate=lang.speaking)]
     scenes, seconds, before = 0, 0.0, None
     for number, group in enumerate(groups):
         first = group[0]
+        while waiting and waiting[0].here < first.number:
+            scenes, before = scenes + 1, None
+            rows += waiting.pop(0).rows(f"S{scenes:02d}")
         goes_on = bool(before and first.speaker and first.speaker == before.speaker
                        and first.start - before.end <= JOIN_GAP)
         if before is None or _starts_scene(before, first, seconds):
             scenes, seconds, goes_on = scenes + 1, 0.0, False
             rows.append(f"\n== S{scenes:02d}")
-        until = groups[number + 1][0].start if number + 1 < len(groups) else film_end
+        until = min([film_end, *(following[0].start for following in groups[number + 1:number + 2]),
+                     *(lines[back.here - 1].start for back in waiting[:1])])
         rows.append(_comment(group, until, lang))
         for run in _runs(group):
             numbers = f"{run[0].number}-{run[-1].number}" if len(run) > 1 else str(run[0].number)
@@ -166,8 +173,11 @@ def draft(lines: list[Line], lang: Language, film_end: float) -> str:
             seconds += len(spoken(text)) / lang.speaking
             goes_on = True
         before = group[-1]
+    for scenes, back in enumerate(waiting, scenes + 1):
+        rows += back.rows(f"S{scenes:02d}")
     rows.append("")
-    rows += [f"- {line.number} | {line.unread}: {line.shown[:60]}" for line in lines if line.unread]
+    rows += [f"- {line.number} | {line.unread}: {line.shown[:60]}" for line in lines
+             if line.unread and line.number not in taken]
     return "\n".join(rows).rstrip() + "\n"
 
 

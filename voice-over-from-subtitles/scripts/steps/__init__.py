@@ -3,7 +3,10 @@
 project      the voice-over folder: settings and files
 starting     a new folder
 drafting     the first version of the script, made from subtitles
+returning    scenes that are the same as in an earlier film
 script       reading script.txt, the text of the voice
+numbering    lines added to the subtitles later: new numbers for the script
+comparing    original, subtitles and voice side by side; corrections of the script
 elevenlabs   the voice
 recording    making and keeping the recordings
 sound        what a recording itself shows: silences, times of words

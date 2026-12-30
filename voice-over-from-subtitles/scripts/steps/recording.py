@@ -2,6 +2,7 @@
 
   takes           the recordings the script needs, one for every scene
   load            a finished recording: <key>.mp3 (or another sound file) in recordings/, and <key>.json
+  borrow          copies recordings of the same scenes from the voice-overs of other films
   record          makes what is missing and saves every recording at once
 
 The key of a recording is computed from everything that shapes its sound: text, voice, model and settings. So
@@ -131,14 +132,14 @@ def _store(project: Project, take: Take, speech: Speech) -> None:
         "times": "service" if words else "", "words": words})
 
 
-def _borrow(project: Project, missing: list[Take]) -> None:
-    """Copy recordings with the same text, voice and settings from neighbouring voice-over folders: the same
-    advertisement or announcement in several films is recorded only once."""
+def borrow(project: Project, script: Script) -> None:
+    """Copy recordings with the same text, voice and settings from the voice-overs of other films: the same
+    advertisement or announcement in several films is recorded, and paid for, only once."""
     copied: Counter[str] = Counter()
-    neighbours = [folder for folder in project.folder.resolve().parent.glob("*/recordings")
-                  if folder != project.recordings.resolve()]
+    missing = missing_takes(project, takes(project, script))
+    others = [folder / "recordings" for folder in project.other_folders()] if missing else []
     for take in missing:
-        for folder in neighbours:
+        for folder in others:
             description = folder / f"{take.key}.json"
             if not description.is_file():
                 continue
@@ -146,7 +147,7 @@ def _borrow(project: Project, missing: list[Take]) -> None:
             if sound.is_file():
                 write_file(project.recordings / sound.name, sound.read_bytes())
                 write_file(project.recordings / description.name, description.read_bytes())
-                copied[folder.parent.name] += 1
+                copied[f"{folder.parent.parent.name}/{folder.parent.name}"] += 1
                 break
     for name, count in copied.items():
         print(f"{counted(count, 'recording')} with the same text and voice copied from {name}")
@@ -180,9 +181,7 @@ def in_money(project: Project, credits: float) -> str:
 def record(project: Project, script: Script, only: str, agreed: bool) -> int:
     """The step "record". Returns 3 when the user has to agree to a cost, or decide about a refused text."""
     service, scenes, all_takes = ElevenLabs(project), chosen(script, only), takes(project, script)
-    wanted = [take for take in all_takes if take.name in scenes]
-    _borrow(project, missing_takes(project, wanted))
-    missing = missing_takes(project, wanted)
+    missing = missing_takes(project, [take for take in all_takes if take.name in scenes])
     if not missing:
         print(f"Nothing to record: {only or 'all scenes'} ready.")
         return 0
